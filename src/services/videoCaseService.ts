@@ -317,7 +317,7 @@ export async function deleteVideoCaseEvaluation(evaluationId: number): Promise<v
 
   if (error) {
     if (error.code === "23503") {
-      throw new Error("This evaluation is used by a combined summary and cannot be deleted.");
+      throw new Error("This evaluation is used by a combined summary of this video. Delete that summary first.");
     }
     throw new Error(error.message);
   }

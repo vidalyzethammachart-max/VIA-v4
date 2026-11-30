@@ -162,7 +162,7 @@ export default function MyFormsDashboard() {
         .single();
 
       if (error) {
-        throw error;
+        throw error.code === "23503" ? new Error(t("myForms.deleteUsedInSummary")) : error;
       }
 
       setItems((current) => current.filter((item) => item.id !== deleteTarget.id));

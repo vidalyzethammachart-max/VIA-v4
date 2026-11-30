@@ -230,7 +230,7 @@ export default function PreviewPage() {
         .single();
 
       if (error) {
-        throw error;
+        throw error.code === "23503" ? new Error(t("myForms.deleteUsedInSummary")) : error;
       }
 
       navigate("/my-forms", { replace: true });

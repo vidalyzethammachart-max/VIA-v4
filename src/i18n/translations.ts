@@ -207,6 +207,7 @@ export const translations: Record<Locale, Dictionary> = {
     "myForms.deleteMessage": "คุณแน่ใจหรือไม่ว่าต้องการลบ \"{label}\"?",
     "myForms.confirmDelete": "ลบรายการ",
     "myForms.deleteFailed": "ลบรายการไม่สำเร็จ",
+    "myForms.deleteUsedInSummary": "ลบไม่ได้ เพราะแบบประเมินนี้ถูกใช้ในสรุปรวมของวิดีโอ กรุณาลบสรุปรวมนั้นก่อน",
 
     "preview.title": "ดูตัวอย่างเอกสาร",
     "preview.subtitle": "ดูเอกสารที่สร้างและเชื่อมโยงกับ evaluation นี้",
@@ -443,7 +444,7 @@ export const translations: Record<Locale, Dictionary> = {
     "videoGroups.backConfirm": "ย้อนกลับและลบฉบับร่าง",
     "videoGroups.deleting": "กำลังลบ...",
     "videoGroups.deleteTitle": "ลบแบบประเมินกลุ่ม",
-    "videoGroups.deleteMessage": "ลบ \"{name}\" ใช่ไหม? แบบประเมินต้นทางจะยังอยู่ แต่กลุ่มและเอกสารนี้จะเข้าถึงไม่ได้อีก",
+    "videoGroups.deleteMessage": "ลบ \"{name}\" ใช่ไหม?",
     "videoGroups.deleteConfirm": "ลบกลุ่ม",
     "videoGroups.deleteCancel": "ยกเลิก",
     "videoGroups.deleteFailed": "ลบแบบประเมินกลุ่มไม่สำเร็จ",
@@ -724,6 +725,7 @@ export const translations: Record<Locale, Dictionary> = {
     "myForms.deleteMessage": "Are you sure you want to delete \"{label}\"?",
     "myForms.confirmDelete": "Delete",
     "myForms.deleteFailed": "Failed to delete submission.",
+    "myForms.deleteUsedInSummary": "This evaluation is used by a combined summary of its video. Delete that summary first.",
 
     "preview.title": "Document Preview",
     "preview.subtitle": "Preview the generated document linked to this evaluation.",
@@ -960,7 +962,7 @@ export const translations: Record<Locale, Dictionary> = {
     "videoGroups.backConfirm": "Go back and delete draft",
     "videoGroups.deleting": "Deleting...",
     "videoGroups.deleteTitle": "Delete group evaluation",
-    "videoGroups.deleteMessage": "Delete \"{name}\"? The source evaluations are kept, but this group and its document will no longer be accessible.",
+    "videoGroups.deleteMessage": "Delete \"{name}\"?",
     "videoGroups.deleteConfirm": "Delete group",
     "videoGroups.deleteCancel": "Cancel",
     "videoGroups.deleteFailed": "Failed to delete the group evaluation.",

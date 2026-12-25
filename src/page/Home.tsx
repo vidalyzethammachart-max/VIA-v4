@@ -11,6 +11,8 @@ export default function Home() {
   const { language, t } = useLanguage();
   const { role } = useAuthRole();
   const isAdmin = roleAtLeast(normalizeRole(role), "admin");
+  // /form-submit needs editor; a user gets the way to ask for it instead of a silent redirect.
+  const canSubmit = roleAtLeast(normalizeRole(role), "editor");
   const sections = useMemo(() => getSections(language), [language]);
 
   return (
@@ -26,9 +28,15 @@ export default function Home() {
           <p className="text-base leading-7 text-slate-600 dark:text-slate-400">{t("home.heroDescription")}</p>
 
           <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <Link to="/form-submit" className="btn-primary min-h-[3.125rem] px-6 text-base">
-              {t("home.startEvaluation")}
-            </Link>
+            {canSubmit ? (
+              <Link to="/form-submit" className="btn-primary min-h-[3.125rem] px-6 text-base">
+                {t("home.startEvaluation")}
+              </Link>
+            ) : (
+              <Link to="/role-requests" className="btn-primary min-h-[3.125rem] px-6 text-base">
+                {t("home.needEditorStart")}
+              </Link>
+            )}
             <Link to="/dashboard" className="btn-secondary min-h-[3.125rem] px-6 text-base">
               {t("home.viewResults")}
             </Link>
@@ -39,6 +47,9 @@ export default function Home() {
               {t(isAdmin ? "videoGroups.navLabel" : "videoGroups.navLabelResults")}
             </Link>
           </div>
+          {!canSubmit && (
+            <p className="text-sm leading-6 text-slate-600 dark:text-slate-400">{t("home.needEditorHint")}</p>
+          )}
         </div>
 
         <section aria-labelledby="home-criteria" className="flex flex-col gap-4">

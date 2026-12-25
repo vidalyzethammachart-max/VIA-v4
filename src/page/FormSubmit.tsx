@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import MainNavbar from "../components/MainNavbar";
-import { SectionCard } from "../components/SectionCard";
-import { getLikertLabels, getSections, type LikertValue } from "../config/sections";
+import { getLikertLabels, getSections, type LikertValue, type Section } from "../config/sections";
 import { useAuthRole } from "../hooks/useAuthRole";
 import { useLanguage } from "../i18n/useLanguage";
 import { normalizeRole, type AppRole } from "../lib/roles";
@@ -83,18 +82,74 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-function validateVideoFile(file: File | null) {
-  if (!file) return "กรุณาเลือกไฟล์วิดีโอก่อนส่งแบบประเมิน";
+// Returns a translation key, or null when the file can be sent.
+function getVideoFileErrorKey(file: File | null) {
+  if (!file) return "form.videoRequired";
   const fileName = file.name.toLowerCase();
   const isSupportedVideo = fileName.endsWith(".mp4") || fileName.endsWith(".m4v");
-  if (!isSupportedVideo) return "รองรับเฉพาะไฟล์ MP4 หรือ M4V";
+  if (!isSupportedVideo) return "form.videoType";
   const maxVideoSize = IS_LEGACY_UPLOAD_MODE ? MAX_LEGACY_VIDEO_SIZE_BYTES : MAX_VIDEO_SIZE_BYTES;
   if (file.size > maxVideoSize) {
-    return IS_LEGACY_UPLOAD_MODE
-      ? "ไฟล์วิดีโอต้องมีขนาดไม่เกิน 500MB ในโหมด legacy"
-      : "ไฟล์วิดีโอต้องมีขนาดไม่เกิน 1GB";
+    return IS_LEGACY_UPLOAD_MODE ? "form.videoTooLargeLegacy" : "form.videoTooLarge";
   }
   return null;
+}
+
+const DRAFT_KEY_PREFIX = "via-evaluation-draft";
+const DRAFT_VERSION = 1;
+
+type EvaluationDraft = {
+  v: number;
+  orderNumber: string;
+  subjectName: string;
+  answers: Record<string, Record<string, LikertValue | undefined>>;
+  comment: string;
+  submissionMode: "data_only" | "with_video";
+  step: number;
+  savedAt: number;
+};
+
+function readDraft(key: string): EvaluationDraft | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as EvaluationDraft;
+    return parsed && parsed.v === DRAFT_VERSION && typeof parsed.answers === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(key: string, draft: EvaluationDraft | null) {
+  try {
+    if (draft) window.localStorage.setItem(key, JSON.stringify(draft));
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Storage can be full or blocked (private mode); the form still works without a draft.
+  }
+}
+
+function toLikert(value: unknown): LikertValue | undefined {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? (n as LikertValue) : undefined;
+}
+
+// Keeps only scores 1-5 for the questions the form has, whatever a draft or a stored rubric holds.
+function sanitizeAnswers(source: unknown, sections: Section[]) {
+  const input = (source && typeof source === "object" ? source : {}) as Record<string, Record<string, unknown> | undefined>;
+  return sections.reduce<Record<string, Record<string, LikertValue | undefined>>>((acc, section) => {
+    acc[section.id] = section.questions.reduce<Record<string, LikertValue | undefined>>((questionAcc, question) => {
+      questionAcc[question.id] = toLikert(input[section.id]?.[question.id]);
+      return questionAcc;
+    }, {});
+    return acc;
+  }, {});
+}
+
+function isTypingTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 function normalizeScore(value: unknown): number {
   const n = Math.round(Number(value || 0));
@@ -165,7 +220,7 @@ function FormSubmit() {
   const navigate = useNavigate();
   const location = useLocation();
   const { language, t } = useLanguage();
-  const sections = getSections(language);
+  const sections = useMemo(() => getSections(language), [language]);
   const likertLabels = getLikertLabels(language);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const legacyVideoCaseUi = language === "th"
@@ -211,7 +266,14 @@ function FormSubmit() {
         keyRequired: "Please enter an order number and a subject name.",
         analyzing: "Analyzing video",
       };
-  const videoCaseId = new URLSearchParams(location.search).get("caseId") || null;
+  const searchParams = new URLSearchParams(location.search);
+  const videoCaseId = searchParams.get("caseId") || null;
+  const resubmitFromRaw = Number(searchParams.get("from"));
+  const resubmitFromId = Number.isInteger(resubmitFromRaw) && resubmitFromRaw > 0 ? resubmitFromRaw : null;
+  const validateVideoFile = useCallback((file: File | null) => {
+    const key = getVideoFileErrorKey(file);
+    return key ? t(key) : null;
+  }, [t]);
 
   const [orderNumber, setOrderNumber] = useState("");
   const [subjectName, setSubjectName] = useState("");
@@ -237,6 +299,30 @@ function FormSubmit() {
   const [selectedVideoFile, setSelectedVideoFile] = useState<File | null>(null);
   const [submissionProgress, setSubmissionProgress] = useState<SubmissionProgress | null>(null);
   const [loadedCaseId, setLoadedCaseId] = useState<string | null>(null);
+
+  // Steps: 0 = video and title, 1..9 = one rubric section each, last = suggestion and review.
+  const SETUP_STEP = 0;
+  const REVIEW_STEP = sections.length + 1;
+  const [step, setStep] = useState(SETUP_STEP);
+  const [activeQuestion, setActiveQuestion] = useState<Record<string, string>>({});
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+  const [formNotice, setFormNotice] = useState<"restored" | "resubmit" | "resubmitFailed" | null>(null);
+  const draftDisabledRef = useRef(false);
+  const questionRefs = useRef(new Map<string, HTMLDivElement>());
+  const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const previousStepRef = useRef(step);
+  const draftKey = authUserId ? `${DRAFT_KEY_PREFIX}:${authUserId}:${videoCaseId ?? "new"}` : null;
+  const currentSection = step > SETUP_STEP && step < REVIEW_STEP ? sections[step - 1] : null;
+  const totalQuestions = sections.reduce((sum, section) => sum + section.questions.length, 0);
+  const countAnswered = (section: Section) =>
+    section.questions.filter((question) => typeof answers[section.id]?.[question.id] === "number").length;
+  const answeredTotal = sections.reduce((sum, section) => sum + countAnswered(section), 0);
+  const firstUnansweredId = (section: Section) =>
+    section.questions.find((question) => typeof answers[section.id]?.[question.id] !== "number")?.id ?? null;
+  const activeQuestionId = currentSection
+    ? activeQuestion[currentSection.id] ?? firstUnansweredId(currentSection) ?? currentSection.questions[0]?.id ?? null
+    : null;
 
   useEffect(() => {
     void supabase.auth.getUser().then(({ data: { user } }) => {
@@ -268,11 +354,11 @@ function FormSubmit() {
       .eq("id", videoCaseId).maybeSingle().then(({ data, error }) => {
         if (cancelled) return;
         if (data?.deleted_at) {
-          setSubmitErrorMessage("วิดีโอนี้อยู่ในถังขยะ กรุณาให้ผู้สร้างวิดีโอหรือแอดมินกู้คืนก่อนส่งประเมิน");
+          setSubmitErrorMessage(t("form.caseInTrash"));
           return;
         }
         if (error || !data?.order_number || !data?.subject_name) {
-          setSubmitErrorMessage("โหลดข้อมูลวิดีโอไม่สำเร็จ กรุณาเลือกวิดีโออีกครั้ง");
+          setSubmitErrorMessage(t("form.caseLoadFailed"));
           return;
         }
         setOrderNumber(data.order_number);
@@ -280,26 +366,159 @@ function FormSubmit() {
         setLoadedCaseId(data.id);
       });
     return () => { cancelled = true; };
-  }, [videoCaseId]);
+  }, [videoCaseId, t]);
 
-  const handleToggleAnswer = (
-    sectionId: string,
-    questionId: string,
-    value: LikertValue,
-  ) => {
-    setAnswers((prev) => {
-      const sectionAnswers = prev[sectionId] || {};
-      const current = sectionAnswers[questionId];
-      const nextValue = current === value ? undefined : value;
+  // Restore an unfinished draft kept on this device (not when resending a failed evaluation).
+  useEffect(() => {
+    if (!draftKey || draftReady || resubmitFromId) return;
+    const draft = readDraft(draftKey);
+    if (draft) {
+      setAnswers(sanitizeAnswers(draft.answers, sections));
+      setComment(typeof draft.comment === "string" ? draft.comment : "");
+      if (!videoCaseId) {
+        setOrderNumber(typeof draft.orderNumber === "string" ? draft.orderNumber : "");
+        setSubjectName(typeof draft.subjectName === "string" ? draft.subjectName : "");
+      }
+      setSubmissionMode(draft.submissionMode === "with_video" ? "with_video" : "data_only");
+      setStep(Math.min(Math.max(SETUP_STEP, Math.trunc(Number(draft.step)) || SETUP_STEP), REVIEW_STEP));
+      setDraftSavedAt(Number(draft.savedAt) || null);
+      setFormNotice("restored");
+    }
+    setDraftReady(true);
+  }, [draftKey, draftReady, resubmitFromId, videoCaseId, sections, REVIEW_STEP]);
 
-      return {
-        ...prev,
-        [sectionId]: {
-          ...sectionAnswers,
-          [questionId]: nextValue,
-        },
-      };
-    });
+  // Resending a failed evaluation: fill in its stored scores and suggestion, then open the review step.
+  useEffect(() => {
+    if (!resubmitFromId || !authUserId || draftReady) return;
+    let cancelled = false;
+    void supabase
+      .from("evaluations")
+      .select("id, order_number, subject_name, overall_suggestion, rubric")
+      .eq("id", resubmitFromId)
+      .eq("user_id", authUserId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error || !data) {
+          setFormNotice("resubmitFailed");
+        } else {
+          setAnswers(sanitizeAnswers(data.rubric, sections));
+          setComment(data.overall_suggestion ?? "");
+          if (!videoCaseId) {
+            setOrderNumber(data.order_number ?? "");
+            setSubjectName(data.subject_name ?? "");
+          }
+          setStep(REVIEW_STEP);
+          setFormNotice("resubmit");
+        }
+        setDraftReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resubmitFromId, authUserId, draftReady, videoCaseId, sections, REVIEW_STEP]);
+
+  // Keep a draft on this device while the form is filled in. The video file cannot be kept.
+  useEffect(() => {
+    if (!draftKey || !draftReady || draftDisabledRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (draftDisabledRef.current) return;
+      const hasAnswers = Object.values(answers).some((section) =>
+        Object.values(section ?? {}).some((value) => typeof value === "number"),
+      );
+      const hasContent = hasAnswers || Boolean(comment.trim()) || (!videoCaseId && Boolean(orderNumber.trim() || subjectName.trim()));
+      if (!hasContent) {
+        writeDraft(draftKey, null);
+        setDraftSavedAt(null);
+        return;
+      }
+      const savedAt = Date.now();
+      writeDraft(draftKey, { v: DRAFT_VERSION, orderNumber, subjectName, answers, comment, submissionMode, step, savedAt });
+      setDraftSavedAt(savedAt);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [draftKey, draftReady, answers, comment, orderNumber, subjectName, submissionMode, step, videoCaseId]);
+
+  // Move focus to the new step's heading so keyboard and screen reader users follow along.
+  useEffect(() => {
+    if (previousStepRef.current === step) return;
+    previousStepRef.current = step;
+    window.scrollTo({ top: 0 });
+    stepHeadingRef.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  useEffect(() => {
+    if (!activeQuestionId) return;
+    const element = questionRefs.current.get(activeQuestionId);
+    if (!element) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    element.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [activeQuestionId]);
+
+  const answerQuestion = (sectionId: string, questionId: string, value: LikertValue, toggle: boolean) => {
+    const sectionAnswers = answers[sectionId] ?? {};
+    const nextValue = toggle && sectionAnswers[questionId] === value ? undefined : value;
+    setAnswers((prev) => ({
+      ...prev,
+      [sectionId]: { ...(prev[sectionId] ?? {}), [questionId]: nextValue },
+    }));
+    const section = sections.find((item) => item.id === sectionId);
+    let nextActive = questionId;
+    if (section && nextValue !== undefined) {
+      const nextAnswers = { ...sectionAnswers, [questionId]: nextValue };
+      const index = section.questions.findIndex((question) => question.id === questionId);
+      const ordered = [...section.questions.slice(index + 1), ...section.questions.slice(0, index)];
+      nextActive = ordered.find((question) => typeof nextAnswers[question.id] !== "number")?.id ?? questionId;
+    }
+    setActiveQuestion((prev) => ({ ...prev, [sectionId]: nextActive }));
+  };
+
+  // Keys 1-5 answer the highlighted question while a rubric step is open.
+  useEffect(() => {
+    if (!currentSection || !activeQuestionId || isSaving) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isTypingTarget(event.target)) return;
+      const value = toLikert(event.key);
+      if (!value) return;
+      event.preventDefault();
+      answerQuestion(currentSection.id, activeQuestionId, value, false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  const goToStep = (nextStep: number) => {
+    setStep(Math.min(Math.max(SETUP_STEP, nextStep), REVIEW_STEP));
+  };
+
+  // Same order as validateForm, so the step shown holds the message shown.
+  const getFirstInvalidStep = () => {
+    if (!authUserId) return REVIEW_STEP;
+    if ((videoCaseId && loadedCaseId !== videoCaseId) || !orderNumber.trim() || !subjectName.trim()) return SETUP_STEP;
+    const sectionIndex = sections.findIndex((section) => countAnswered(section) < section.questions.length);
+    if (sectionIndex >= 0) return sectionIndex + 1;
+    if (!comment.trim()) return REVIEW_STEP;
+    if (submissionMode === "with_video") return SETUP_STEP;
+    return REVIEW_STEP;
+  };
+
+  const discardDraft = () => {
+    if (draftKey) writeDraft(draftKey, null);
+    setAnswers({});
+    setComment("");
+    if (!videoCaseId) {
+      setOrderNumber("");
+      setSubjectName("");
+    }
+    setSubmissionMode("data_only");
+    setSelectedVideoFile(null);
+    if (videoInputRef.current) videoInputRef.current.value = "";
+    setShowValidation(false);
+    setSubmitErrorMessage(null);
+    setActiveQuestion({});
+    setDraftSavedAt(null);
+    setFormNotice(null);
+    setStep(SETUP_STEP);
   };
 
   const buildRubric = (): Rubric => {
@@ -319,7 +538,7 @@ function FormSubmit() {
   };
 
   const validateForm = useCallback((): string | null => {
-    if (videoCaseId && loadedCaseId !== videoCaseId) return "กรุณารอโหลดข้อมูลวิดีโอให้เรียบร้อยก่อนส่ง";
+    if (videoCaseId && loadedCaseId !== videoCaseId) return t("form.caseLoading");
     if (!authUserId) {
       return t("form.sessionNotReady");
     }
@@ -349,7 +568,7 @@ function FormSubmit() {
 
     if (submissionMode === "with_video") {
       if (!VIDEO_UPLOAD_API_URL) {
-        return "ยังไม่ได้ตั้งค่า VITE_UPLOAD_VIDEO_API_URL สำหรับอัปโหลดวิดีโอ";
+        return t("form.uploadNotConfigured");
       }
       const videoError = validateVideoFile(selectedVideoFile);
       if (videoError) {
@@ -359,7 +578,7 @@ function FormSubmit() {
     }
 
     return null;
-  }, [videoCaseId, loadedCaseId, authUserId, orderNumber, subjectName, sections, answers, comment, submissionMode, selectedVideoFile, t]);
+  }, [videoCaseId, loadedCaseId, authUserId, orderNumber, subjectName, sections, answers, comment, submissionMode, selectedVideoFile, validateVideoFile, t]);
 
   const buildPayload = (): EvaluationPayload | null => {
     if (!authUserId) {
@@ -760,16 +979,20 @@ function FormSubmit() {
         label: t("form.progressProcessing"),
       });
 
+      draftDisabledRef.current = true;
+      if (draftKey) writeDraft(draftKey, null);
       resetForm();
-      navigate("/my-forms", {
+      navigate(`/preview/${evaluationId}`, {
         replace: true,
-        state: { generated: true, evaluationId, submissionId },
+        state: { justSubmitted: true, evaluationId, submissionId },
       });
     } catch (error) {
       console.error("Error while saving:", error);
       if (savedEvaluationId) {
         // Keep the saved identity visible; submitting the entire form again would
         // create a second evaluation rather than retry this document.
+        draftDisabledRef.current = true;
+        if (draftKey) writeDraft(draftKey, null);
         navigate(`/preview/${savedEvaluationId}`, { replace: true, state: {
           dispatchError: error instanceof Error ? error.message : t("form.submitFailed"),
         } });
@@ -791,6 +1014,13 @@ function FormSubmit() {
       setShowValidation(true);
       setSubmitErrorMessage(validationError);
       setSubmitSuccessMessage(null);
+      const invalidStep = getFirstInvalidStep();
+      const invalidSection = invalidStep > SETUP_STEP && invalidStep < REVIEW_STEP ? sections[invalidStep - 1] : null;
+      if (invalidSection) {
+        const missingId = firstUnansweredId(invalidSection);
+        if (missingId) setActiveQuestion((prev) => ({ ...prev, [invalidSection.id]: missingId }));
+      }
+      goToStep(invalidStep);
       return;
     }
 
@@ -817,10 +1047,45 @@ function FormSubmit() {
     }
   };
 
+  const likertValues = [1, 2, 3, 4, 5] as LikertValue[];
+  const isSetupComplete =
+    Boolean(orderNumber.trim() && subjectName.trim()) &&
+    (submissionMode === "data_only" || !validateVideoFile(selectedVideoFile));
+  const stepItems = [
+    { step: SETUP_STEP, label: t("form.stepSetup"), done: isSetupComplete, detail: null as string | null },
+    ...sections.map((section, index) => {
+      const answered = countAnswered(section);
+      return {
+        step: index + 1,
+        label: `${section.id} ${section.title}`,
+        done: answered === section.questions.length,
+        detail: answered > 0 && answered < section.questions.length
+          ? t("form.sectionAnswered", { answered, total: section.questions.length })
+          : null,
+      };
+    }),
+    { step: REVIEW_STEP, label: t("form.stepReview"), done: false, detail: null as string | null },
+  ];
+  const nextLabel = step === REVIEW_STEP - 1
+    ? t("form.toReview")
+    : step < REVIEW_STEP - 1
+      ? t("form.nextSection", { title: sections[step]?.title ?? "" })
+      : t("form.next");
+  const progressPercent = totalQuestions ? Math.round((answeredTotal / totalQuestions) * 100) : 0;
+  const draftTime = draftSavedAt
+    ? new Date(draftSavedAt).toLocaleTimeString(language === "th" ? "th-TH" : "en-GB", { hour: "2-digit", minute: "2-digit" })
+    : null;
+  const inputClass = (invalid: boolean) =>
+    `w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 dark:bg-slate-900 dark:text-slate-100 ${
+      invalid
+        ? "border border-red-400 focus:border-red-400 focus:ring-red-200 dark:border-red-500 dark:focus:border-red-500 dark:focus:ring-red-950/40"
+        : "border border-slate-200 focus:border-primary focus:ring-primary/60 dark:border-slate-700"
+    }`;
+
   return (
     <div className="page-canvas min-h-screen">
       <MainNavbar />
-      <main className="mx-auto max-w-5xl px-4 py-6 md:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-6 md:py-8">
         {userRole === "user" && (
           <section className="ui-hover-card mb-6 rounded-2xl border border-slate-200 bg-white p-4 md:p-6">
             <h2 className="text-sm font-semibold text-slate-900">{t("form.needEditorTitle")}</h2>
@@ -844,292 +1109,445 @@ function FormSubmit() {
           </section>
         )}
 
-        {userRole !== "user" && (
-          <section className="ui-hover-card mb-6 rounded-2xl border border-slate-200 bg-white p-4 md:p-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">{t("form.workspaceTitle")}</h2>
-                <p className="mt-1 text-xs text-slate-500">{t("form.workspaceDescription")}</p>
-              </div>
-              <Link to="/my-forms" className="btn-primary text-center">
-                {t("form.goToMyForms")}
-              </Link>
-            </div>
-          </section>
-        )}
-
-        <form noValidate onSubmit={handleSubmit} className="space-y-6">
-          <section className="ui-hover-card space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
-            <div className="flex flex-col gap-4 md:flex-row md:items-end">
-              <div className="space-y-1 md:w-40">
-                <label className="text-xs font-medium text-slate-700">
-                  {t("form.orderNumber")} <span className="text-red-500">*</span>
-                </label>
-                <input
-                  value={orderNumber}
-                  readOnly={Boolean(videoCaseId)}
-                  onChange={(e) => setOrderNumber(e.target.value)}
-                  placeholder={t("form.orderPlaceholder")}
-                  required
-                  aria-invalid={isOrderNumberInvalid}
-                  className={`w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 ${
-                    isOrderNumberInvalid
-                      ? "border border-red-400 focus:border-red-400 focus:ring-red-200 dark:border-red-500 dark:focus:border-red-500 dark:focus:ring-red-950/40"
-                      : "border border-slate-200 focus:border-primary focus:ring-primary/60 dark:border-slate-700"
-                  }`}
-                />
-                {isOrderNumberInvalid && (
-                  <p className="text-xs font-medium text-red-600">{t("form.fillField")}</p>
-                )}
-              </div>
-
-              <div className="flex-1 space-y-1">
-                <label className="text-xs font-medium text-slate-700">
-                  {t("form.subjectName")} <span className="text-red-500">*</span>
-                </label>
-                <input
-                  value={subjectName}
-                  readOnly={Boolean(videoCaseId)}
-                  onChange={(e) => setSubjectName(e.target.value)}
-                  placeholder={t("form.subjectPlaceholder")}
-                  required
-                  aria-invalid={isSubjectNameInvalid}
-                  className={`w-full rounded-xl bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 ${
-                    isSubjectNameInvalid
-                      ? "border border-red-400 focus:border-red-400 focus:ring-red-200 dark:border-red-500 dark:focus:border-red-500 dark:focus:ring-red-950/40"
-                      : "border border-slate-200 focus:border-primary focus:ring-primary/60 dark:border-slate-700"
-                  }`}
-                />
-                {isSubjectNameInvalid && (
-                  <p className="text-xs font-medium text-red-600">{t("form.fillField")}</p>
-                )}
-              </div>
-            </div>
-          </section>
-
-          <section className="ui-hover-card space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
-            <div className="space-y-2">
-              <h2 className="text-sm font-semibold text-slate-900 md:text-base">
-                {t("form.rubricTitle")}
-              </h2>
-              <p className="text-xs text-slate-600 md:text-sm">{t("form.rubricDescription")}</p>
-            </div>
-
-            <div className="flex flex-wrap gap-2 text-xs text-slate-600 md:text-sm">
-              {([1, 2, 3, 4, 5] as LikertValue[]).map((v) => (
-                <div
-                  key={v}
-                  className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1"
-                >
-                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">
-                    {v}
-                  </span>
-                  <span>{likertLabels[v]}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="space-y-5">
-            {sections.map((section) => (
-              <SectionCard
-                key={section.id}
-                section={section}
-                answers={answers[section.id] || {}}
-                showValidation={showValidation}
-                onToggle={(questionId, value) =>
-                  handleToggleAnswer(section.id, questionId, value)
-                }
-              />
-            ))}
-          </section>
-
-          <section className="ui-hover-card space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
-            <label className="text-sm font-semibold text-slate-800">
-              {t("form.overallSuggestion")} <span className="text-red-500">*</span>
-            </label>
-            <p className="text-xs text-slate-500">{t("form.overallSuggestionDescription")}</p>
-            <textarea
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              rows={4}
-              required
-              aria-invalid={isCommentInvalid}
-              className={`mt-1 w-full resize-none rounded-xl bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 ${
-                isCommentInvalid
-                  ? "border border-red-400 focus:border-red-400 focus:ring-red-200 dark:border-red-500 dark:focus:border-red-500 dark:focus:ring-red-950/40"
-                  : "border border-slate-200 focus:border-primary focus:ring-primary/60 dark:border-slate-700"
-              }`}
-              placeholder={t("form.overallSuggestionPlaceholder")}
-            />
-            {isCommentInvalid && (
-              <p className="text-xs font-medium text-red-600">{t("form.fillField")}</p>
-            )}
-          </section>
-
-          <section className="ui-hover-card space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 md:text-base">
-                {t("form.submissionModeTitle")}
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">{t("form.submissionModeDescription")}</p>
-            </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              <label
-                className={`cursor-pointer rounded-xl border p-4 motion-safe:transition ${
-                  submissionMode === "data_only"
-                    ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                    : "border-slate-200 bg-white hover:border-primary/40"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="submission_mode"
-                  value="data_only"
-                  checked={submissionMode === "data_only"}
-                  onChange={() => handleSubmissionModeChange("data_only")}
-                  className="sr-only"
-                />
-                <span className="text-sm font-semibold text-slate-900">
-                  {t("form.submitDataOnly")}
-                </span>
-                <span className="mt-1 block text-xs leading-5 text-slate-500">
-                  {t("form.submitDataOnlyDesc")}
-                </span>
-              </label>
-              <label
-                className={`cursor-pointer rounded-xl border p-4 motion-safe:transition ${
-                  submissionMode === "with_video"
-                    ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-                    : "border-slate-200 bg-white hover:border-primary/40"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="submission_mode"
-                  value="with_video"
-                  checked={submissionMode === "with_video"}
-                  onChange={() => handleSubmissionModeChange("with_video")}
-                  className="sr-only"
-                />
-                <span className="text-sm font-semibold text-slate-900">
-                  {t("form.submitWithVideo")}
-                </span>
-                <span className="mt-1 block text-xs leading-5 text-slate-500">
-                  {t("form.submitWithVideoDesc")}
-                </span>
-              </label>
-            </div>
-          </section>
-
-          <section className="ui-hover-card space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 md:text-base">
-                {videoCaseUi.title}
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                {videoCaseUi.description}
-              </p>
-            </div>
-            <div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                <p className="text-xs font-medium text-slate-700">{videoCaseUi.keyLabel}</p>
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  ระบบจะสร้างจากเลขที่สั่งงาน + ชื่อหัวข้อ + รหัสสั้นภายในอัตโนมัติ
-                </p>
-                <p className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-700">
-                  {displayCaseLabel || videoCaseUi.keyPlaceholder}
-                </p>
-                <p className="mt-2 text-[11px] text-slate-400">รหัสภายในถูกซ่อนจากผู้ใช้</p>
-              </div>
-            </div>
-          </section>
-
-          {submissionMode === "with_video" && (
-            <section
-              className={`ui-hover-card space-y-3 rounded-2xl bg-white p-4 shadow-sm md:p-6 ${
-                isVideoInvalid ? "border border-red-300 ring-2 ring-red-100" : "border border-slate-200"
-              }`}
+        <div className="neu-raised mb-6 flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:gap-6 sm:px-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <p className="text-sm font-medium text-slate-900 dark:text-slate-100" aria-live="polite">
+              {t("form.answeredCount", { answered: answeredTotal, total: totalQuestions })}
+            </p>
+            <div
+              className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={totalQuestions}
+              aria-valuenow={answeredTotal}
+              aria-label={t("form.answeredCount", { answered: answeredTotal, total: totalQuestions })}
             >
-              <div>
-                <label className="text-sm font-semibold text-slate-800">
-                  {t("form.videoUpload")}
-                </label>
-                <p className="mt-1 text-xs text-slate-500">{t("form.videoUploadDescription")}</p>
-              </div>
-              <input
-                ref={videoInputRef}
-                type="file"
-                name="video"
-                accept=".mp4,.m4v,video/mp4,video/x-m4v"
-                required
-                onChange={handleVideoChange}
-                disabled={isSaving}
-                className="block w-full text-sm text-slate-600 file:mr-4 file:rounded-xl file:border-0 file:bg-primary file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-primary/90 disabled:opacity-60"
-              />
-              {selectedVideoFile && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-                  <p className="font-medium text-slate-900">{selectedVideoFile.name}</p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {selectedVideoFile.type || "video/*"} | {formatBytes(selectedVideoFile.size)}
-                  </p>
-                </div>
-              )}
-              {isVideoInvalid && (
-                <p className="text-xs font-medium text-red-600">{validateVideoFile(selectedVideoFile)}</p>
-              )}
-            </section>
-          )}
-
-          <div className="pb-10">
-            {submitErrorMessage &&
-              !isOrderNumberInvalid &&
-              !isSubjectNameInvalid &&
-              !isCommentInvalid &&
-              !isVideoInvalid && (
-                <div className="mb-4 w-full rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-center text-sm text-red-600">
-                  {submitErrorMessage}
-                </div>
-              )}
-            {submitSuccessMessage && (
-              <div className="mb-4 w-full rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-center text-sm font-semibold text-emerald-700">
-                {submitSuccessMessage}
-              </div>
-            )}
-            {isSaving && submissionProgress && (
-              <div className="mb-4 rounded-2xl border border-primary/20 bg-white p-4 shadow-sm">
-                <div className="mb-2 flex items-center justify-between gap-3 text-sm">
-                  <span className="font-semibold text-slate-800">{submissionProgress.label}</span>
-                  <span className="tabular-nums font-semibold text-primary">
-                    {submissionProgress.percent}%
-                  </span>
-                </div>
-                <div
-                  className="h-3 overflow-hidden rounded-full bg-slate-100"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={submissionProgress.percent}
-                  aria-label={submissionProgress.label}
-                >
-                  <div
-                    className="h-full rounded-full bg-primary motion-safe:transition-all motion-safe:duration-300"
-                    style={{ width: `${submissionProgress.percent}%` }}
-                  />
-                </div>
-              </div>
-            )}
-            <div className="flex justify-center">
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="btn-primary rounded-full px-6 py-2 text-base shadow-md"
-              >
-                {isSaving ? t("form.generating") : t("form.submit")}
-              </button>
+              <div className="h-full rounded-full bg-primary motion-safe:transition-all" style={{ width: `${progressPercent}%` }} />
             </div>
           </div>
-        </form>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+            {draftTime && <span>{t("form.draftSaved")} · {draftTime}</span>}
+            <Link to="/my-forms" className="font-medium text-primary underline underline-offset-4 dark:text-primary-light">
+              {t("form.goToMyForms")}
+            </Link>
+          </div>
+        </div>
+
+        {formNotice && (
+          <div
+            className={`mb-6 flex flex-col gap-2 rounded-2xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
+              formNotice === "resubmitFailed"
+                ? "border-red-200 bg-red-50 text-red-700"
+                : "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100"
+            }`}
+            role="status"
+          >
+            <span>
+              {formNotice === "restored"
+                ? t("form.draftRestored")
+                : formNotice === "resubmit"
+                  ? t("form.resubmitLoaded")
+                  : t("form.resubmitLoadFailed")}
+            </span>
+            {formNotice === "restored" && (
+              <button type="button" onClick={discardDraft} className="btn-secondary shrink-0 text-xs">
+                {t("form.draftDiscard")}
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          <nav aria-label={t("form.stepsLabel")} className="lg:sticky lg:top-24 lg:w-72 lg:shrink-0">
+            <ol className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0">
+              {stepItems.map((item) => {
+                const current = item.step === step;
+                return (
+                  <li key={item.step} className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => goToStep(item.step)}
+                      aria-current={current ? "step" : undefined}
+                      disabled={isSaving}
+                      className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm motion-safe:transition-shadow ${
+                        current
+                          ? "font-medium text-primary shadow-neu-in dark:text-primary-light"
+                          : "text-slate-700 hover:shadow-neu-sm dark:text-slate-300"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs ${
+                          item.done
+                            ? "bg-emerald-700 text-white"
+                            : current
+                              ? "bg-primary text-white"
+                              : "border border-slate-400 text-slate-600 dark:border-slate-500 dark:text-slate-300"
+                        }`}
+                      >
+                        {item.done ? "✓" : item.step === SETUP_STEP ? "•" : item.step === REVIEW_STEP ? "✎" : item.step}
+                      </span>
+                      <span className="whitespace-nowrap lg:whitespace-normal">
+                        {item.label}
+                        {item.detail && <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">· {item.detail}</span>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+
+          <form noValidate onSubmit={handleSubmit} className="min-w-0 flex-1 space-y-6">
+            {submitErrorMessage && showValidation && (
+              <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+                {submitErrorMessage}
+              </div>
+            )}
+
+            <div hidden={step !== SETUP_STEP} className="space-y-6">
+              <h1
+                ref={step === SETUP_STEP ? stepHeadingRef : undefined}
+                tabIndex={-1}
+                className="text-2xl font-medium text-slate-900 focus:outline-none dark:text-slate-100"
+              >
+                {t("form.stepSetup")}
+              </h1>
+              <section className="ui-hover-card space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
+                <div className="flex flex-col gap-4 md:flex-row md:items-end">
+                  <div className="space-y-1 md:w-40">
+                    <label htmlFor="form-order-number" className="text-xs font-medium text-slate-700">
+                      {t("form.orderNumber")} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id="form-order-number"
+                      value={orderNumber}
+                      readOnly={Boolean(videoCaseId)}
+                      onChange={(e) => setOrderNumber(e.target.value)}
+                      placeholder={t("form.orderPlaceholder")}
+                      required
+                      aria-invalid={isOrderNumberInvalid}
+                      className={inputClass(isOrderNumberInvalid)}
+                    />
+                    {isOrderNumberInvalid && (
+                      <p className="text-xs font-medium text-red-600">{t("form.fillField")}</p>
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-1">
+                    <label htmlFor="form-subject-name" className="text-xs font-medium text-slate-700">
+                      {t("form.subjectName")} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id="form-subject-name"
+                      value={subjectName}
+                      readOnly={Boolean(videoCaseId)}
+                      onChange={(e) => setSubjectName(e.target.value)}
+                      placeholder={t("form.subjectPlaceholder")}
+                      required
+                      aria-invalid={isSubjectNameInvalid}
+                      className={inputClass(isSubjectNameInvalid)}
+                    />
+                    {isSubjectNameInvalid && (
+                      <p className="text-xs font-medium text-red-600">{t("form.fillField")}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className="text-xs font-medium text-slate-700">{videoCaseUi.keyLabel}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">{t("form.caseKeyHint")}</p>
+                  <p className="mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-700">
+                    {displayCaseLabel || videoCaseUi.keyPlaceholder}
+                  </p>
+                </div>
+              </section>
+
+              <section className="ui-hover-card space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900 md:text-base">
+                    {t("form.submissionModeTitle")}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">{t("form.submissionModeDescription")}</p>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {(["data_only", "with_video"] as const).map((mode) => (
+                    <label
+                      key={mode}
+                      className={`cursor-pointer rounded-xl border p-4 motion-safe:transition ${
+                        submissionMode === mode
+                          ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                          : "border-slate-200 bg-white hover:border-primary/40"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="submission_mode"
+                        value={mode}
+                        checked={submissionMode === mode}
+                        onChange={() => handleSubmissionModeChange(mode)}
+                        className="sr-only"
+                      />
+                      <span className="text-sm font-semibold text-slate-900">
+                        {mode === "data_only" ? t("form.submitDataOnly") : t("form.submitWithVideo")}
+                      </span>
+                      <span className="mt-1 block text-xs leading-5 text-slate-500">
+                        {mode === "data_only" ? t("form.submitDataOnlyDesc") : t("form.submitWithVideoDesc")}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <div hidden={submissionMode !== "with_video"} className={`space-y-3 rounded-xl p-4 ${isVideoInvalid ? "border border-red-300 ring-2 ring-red-100" : "border border-slate-200"}`}>
+                  <div>
+                    <label htmlFor="form-video-file" className="text-sm font-semibold text-slate-800">
+                      {t("form.videoUpload")}
+                    </label>
+                    <p className="mt-1 text-xs text-slate-500">{t("form.videoUploadDescription")}</p>
+                  </div>
+                  <input
+                    id="form-video-file"
+                    ref={videoInputRef}
+                    type="file"
+                    name="video"
+                    accept=".mp4,.m4v,video/mp4,video/x-m4v"
+                    required={submissionMode === "with_video"}
+                    onChange={handleVideoChange}
+                    disabled={isSaving}
+                    className="block w-full text-sm text-slate-600 file:mr-4 file:rounded-xl file:border-0 file:bg-primary file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-primary/90 disabled:opacity-60"
+                  />
+                  {selectedVideoFile && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+                      <p className="font-medium text-slate-900">{selectedVideoFile.name}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {selectedVideoFile.type || "video/*"} | {formatBytes(selectedVideoFile.size)}
+                      </p>
+                    </div>
+                  )}
+                  {isVideoInvalid && (
+                    <p className="text-xs font-medium text-red-600">{validateVideoFile(selectedVideoFile)}</p>
+                  )}
+                </div>
+              </section>
+            </div>
+
+            {sections.map((section, index) => {
+              const sectionStep = index + 1;
+              const answered = countAnswered(section);
+              return (
+                <div key={section.id} hidden={step !== sectionStep} className="space-y-5">
+                  <div className="space-y-1">
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      {t("form.sectionOf", { current: sectionStep, total: sections.length })} ·{" "}
+                      {t("form.sectionAnswered", { answered, total: section.questions.length })}
+                    </p>
+                    <h1
+                      ref={step === sectionStep ? stepHeadingRef : undefined}
+                      tabIndex={-1}
+                      className="text-2xl font-medium text-slate-900 focus:outline-none dark:text-slate-100"
+                    >
+                      {section.title}
+                    </h1>
+                    {section.description && (
+                      <p className="text-sm leading-6 text-slate-600 dark:text-slate-400">{section.description}</p>
+                    )}
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{t("form.keyboardHint")}</p>
+                  </div>
+
+                  <ol className="space-y-3">
+                    {section.questions.map((question, questionIndex) => {
+                      const value = answers[section.id]?.[question.id];
+                      const isActive = step === sectionStep && activeQuestionId === question.id;
+                      const isMissing = showValidation && typeof value !== "number";
+                      return (
+                        <li key={question.id}>
+                          <div
+                            ref={(element) => {
+                              if (element) questionRefs.current.set(question.id, element);
+                              else questionRefs.current.delete(question.id);
+                            }}
+                            onFocusCapture={() => setActiveQuestion((prev) => ({ ...prev, [section.id]: question.id }))}
+                            className={`rounded-2xl border bg-white p-4 md:p-5 ${
+                              isActive
+                                ? "border-primary ring-2 ring-primary/30"
+                                : isMissing
+                                  ? "border-red-300 bg-red-50/50"
+                                  : "border-slate-200"
+                            }`}
+                          >
+                            <p className="text-xs text-slate-500">
+                              {t("form.questionLabel", { number: `${section.id}.${questionIndex + 1}` })}
+                            </p>
+                            <p
+                              id={`question-${section.id}-${question.id}`}
+                              className={`mt-1 text-base leading-7 ${isMissing ? "text-red-700" : "text-slate-900"}`}
+                            >
+                              {question.label}
+                            </p>
+                            <div
+                              role="group"
+                              aria-labelledby={`question-${section.id}-${question.id}`}
+                              className="mt-3 grid grid-cols-5 gap-2"
+                            >
+                              {likertValues.map((score) => {
+                                const selected = value === score;
+                                return (
+                                  <button
+                                    key={score}
+                                    type="button"
+                                    aria-pressed={selected}
+                                    disabled={isSaving}
+                                    onClick={() => answerQuestion(section.id, question.id, score, true)}
+                                    className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-center motion-safe:transition ${
+                                      selected
+                                        ? "bg-primary text-white shadow-sm"
+                                        : "border border-slate-200 bg-white text-slate-700 hover:border-primary/50"
+                                    }`}
+                                  >
+                                    <span className="text-lg font-medium leading-none">{score}</span>
+                                    <span className={`text-[11px] leading-tight sm:text-xs ${selected ? "text-white" : "text-slate-500"}`}>
+                                      {likertLabels[score]}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              );
+            })}
+
+            <div hidden={step !== REVIEW_STEP} className="space-y-6">
+              <div className="space-y-1">
+                <h1
+                  ref={step === REVIEW_STEP ? stepHeadingRef : undefined}
+                  tabIndex={-1}
+                  className="text-2xl font-medium text-slate-900 focus:outline-none dark:text-slate-100"
+                >
+                  {t("form.reviewTitle")}
+                </h1>
+                <p className="text-sm text-slate-600 dark:text-slate-400">{t("form.reviewDescription")}</p>
+              </div>
+
+              <section className="ui-hover-card space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
+                <label htmlFor="form-overall-suggestion" className="text-sm font-semibold text-slate-800">
+                  {t("form.overallSuggestion")} <span className="text-red-500">*</span>
+                </label>
+                <p className="text-xs text-slate-500">{t("form.overallSuggestionDescription")}</p>
+                <textarea
+                  id="form-overall-suggestion"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  rows={4}
+                  required
+                  aria-invalid={isCommentInvalid}
+                  className={`mt-1 resize-none ${inputClass(isCommentInvalid)}`}
+                  placeholder={t("form.overallSuggestionPlaceholder")}
+                />
+                {isCommentInvalid && (
+                  <p className="text-xs font-medium text-red-600">{t("form.fillField")}</p>
+                )}
+              </section>
+
+              <section className="ui-hover-card rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => goToStep(SETUP_STEP)}
+                  className="flex w-full flex-col gap-1 border-b border-slate-200 px-4 py-3 text-left sm:flex-row sm:items-center sm:gap-4 md:px-6"
+                >
+                  <span className="text-sm font-medium text-slate-900 sm:w-56">{t("form.stepSetup")}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-slate-600">
+                    {displayCaseLabel || "-"} ·{" "}
+                    {submissionMode === "with_video"
+                      ? `${t("form.reviewVideo")}: ${selectedVideoFile?.name ?? "-"}`
+                      : t("form.reviewNoVideo")}
+                  </span>
+                  <span className="text-sm font-medium text-primary dark:text-primary-light">{t("form.reviewEdit")}</span>
+                </button>
+                {sections.map((section, index) => {
+                  const answered = countAnswered(section);
+                  const missing = section.questions.length - answered;
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      onClick={() => goToStep(index + 1)}
+                      className="flex w-full flex-col gap-2 border-b border-slate-200 px-4 py-3 text-left last:border-b-0 sm:flex-row sm:items-center sm:gap-4 md:px-6"
+                    >
+                      <span className="text-sm text-slate-900 sm:w-56">{section.id} {section.title}</span>
+                      <span className="flex flex-1 gap-1.5" aria-hidden="true">
+                        {section.questions.map((question) => {
+                          const value = answers[section.id]?.[question.id];
+                          return (
+                            <span
+                              key={question.id}
+                              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs ${
+                                typeof value === "number" ? "bg-primary text-white" : "border border-dashed border-slate-400 text-slate-400"
+                              }`}
+                            >
+                              {typeof value === "number" ? value : "-"}
+                            </span>
+                          );
+                        })}
+                      </span>
+                      <span className={`text-xs ${missing ? "font-medium text-red-700" : "text-emerald-700"}`}>
+                        {missing ? t("form.reviewMissing", { count: missing }) : t("form.reviewComplete")}
+                      </span>
+                      <span className="text-sm font-medium text-primary dark:text-primary-light">{t("form.reviewEdit")}</span>
+                    </button>
+                  );
+                })}
+              </section>
+
+              {submitSuccessMessage && (
+                <div className="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-center text-sm font-semibold text-emerald-700">
+                  {submitSuccessMessage}
+                </div>
+              )}
+              {isSaving && submissionProgress && (
+                <div className="rounded-2xl border border-primary/20 bg-white p-4 shadow-sm">
+                  <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                    <span className="font-semibold text-slate-800">{submissionProgress.label}</span>
+                    <span className="tabular-nums font-semibold text-primary">
+                      {submissionProgress.percent}%
+                    </span>
+                  </div>
+                  <div
+                    className="h-3 overflow-hidden rounded-full bg-slate-100"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={submissionProgress.percent}
+                    aria-label={submissionProgress.label}
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary motion-safe:transition-all motion-safe:duration-300"
+                      style={{ width: `${submissionProgress.percent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pb-10">
+              {step > SETUP_STEP && (
+                <button type="button" onClick={() => goToStep(step - 1)} disabled={isSaving} className="btn-secondary">
+                  {t("form.previous")}
+                </button>
+              )}
+              {step < REVIEW_STEP ? (
+                <button type="button" onClick={() => goToStep(step + 1)} disabled={isSaving} className="btn-primary">
+                  {nextLabel}
+                </button>
+              ) : (
+                <button type="submit" disabled={isSaving} className="btn-primary px-6 text-base">
+                  {isSaving ? t("form.generating") : t("form.submit")}
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
       </main>
     </div>
   );

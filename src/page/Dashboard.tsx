@@ -114,10 +114,10 @@ export default function Dashboard() {
   const activeSummary = sectionSummaries.find((section) => section.id === activeTab);
   const ratingLabels = getLikertLabels(language);
   const segmentedButton = (pressed: boolean) =>
-    `inline-flex min-h-9 items-center rounded-lg px-3.5 font-display text-sm ${
+    `inline-flex min-h-10 items-center rounded-xl px-4 font-display text-sm motion-safe:transition-shadow ${
       pressed
-        ? "bg-primary font-semibold text-white dark:bg-primary-light dark:text-slate-950"
-        : "font-medium text-slate-900 hover:bg-white dark:text-slate-200 dark:hover:bg-slate-800"
+        ? "font-medium text-primary shadow-neu-in dark:text-primary-light"
+        : "font-normal text-slate-900 hover:shadow-neu-sm dark:text-slate-200"
     }`;
 
   return (
@@ -149,15 +149,15 @@ export default function Dashboard() {
 
         {model && <>
           <div>
-            <dl className="grid grid-cols-2 bg-primary text-white dark:bg-field lg:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-5 lg:grid-cols-4">
               {[
                 [th ? "วิดีโอที่ใช้งาน" : "Active videos", model.caseCount],
                 [th ? "ผลประเมินรายบุคคล" : "Individual evaluations", totalResponses],
                 [th ? "ผลรวมการประเมิน" : "Combined summaries", model.summaryCount],
                 [th ? "รายงานพร้อมเปิด" : "Reports ready", model.readyDocumentCount],
-              ].map(([label, count], index) => <div key={label} className={`flex flex-col-reverse px-5 py-4 sm:px-6 ${index > 0 ? "border-l border-white/20 dark:border-[#A0C4FF]/20" : ""} ${index === 2 ? "max-lg:border-l-0" : ""} ${index >= 2 ? "max-lg:border-t max-lg:border-white/20" : ""}`}>
-                <dt className="text-sm text-[#C9D9EF]">{label}</dt>
-                <dd className="mb-1 font-display text-3xl font-semibold sm:text-[2.375rem] sm:leading-tight">{count}</dd>
+              ].map(([label, count]) => <div key={label} className="neu-raised flex flex-col-reverse px-5 py-4 sm:px-6">
+                <dt className="text-sm text-slate-600 dark:text-slate-400">{label}</dt>
+                <dd className="mb-1 font-display text-3xl font-semibold text-slate-900 dark:text-white sm:text-[2.25rem] sm:leading-tight">{count}</dd>
               </div>)}
             </dl>
             <p className="mt-3 text-[13px] leading-relaxed text-slate-600 dark:text-slate-400">
@@ -168,7 +168,7 @@ export default function Dashboard() {
           <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:px-7 sm:py-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white">{th ? "ผลวิเคราะห์วิดีโอและรายงาน" : "Video analyses and reports"}</h2>
-              <div className="flex flex-wrap gap-1 self-start rounded-xl bg-slate-100 p-1 dark:bg-slate-950" role="group" aria-label={th ? "ประเภทผลวิเคราะห์" : "Analysis type"}>
+              <div className="neu-raised flex flex-wrap gap-1.5 self-start rounded-2xl p-1.5" role="group" aria-label={th ? "ประเภทผลวิเคราะห์" : "Analysis type"}>
                 {(["all", "evaluation", "aggregate"] as const).map(kind => <button key={kind} type="button" aria-pressed={activityKind === kind}
                   className={segmentedButton(activityKind === kind)}
                   onClick={() => { setActivityKind(kind); setVisibleCount(8); }}>
@@ -228,7 +228,7 @@ export default function Dashboard() {
           <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white">{t("dashboard.sectionScores")}</h2>
-              <div className="flex gap-1 self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900" role="group" aria-label={t("dashboard.chartMode")}>
+              <div className="neu-raised flex gap-1.5 self-start rounded-2xl p-1.5" role="group" aria-label={t("dashboard.chartMode")}>
                 <button type="button" aria-pressed={chartType === "bar"} onClick={() => setChartType("bar")} className={`${segmentedButton(chartType === "bar")} gap-2`}>
                   <BarChartIcon />
                   {t("dashboard.barChart")}
@@ -241,7 +241,7 @@ export default function Dashboard() {
             </div>
 
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
-              <div role="group" aria-label={t("dashboard.selectSection")} className="grid grid-cols-3 gap-px border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
+              <div role="group" aria-label={t("dashboard.selectSection")} className="grid grid-cols-3 gap-4">
                 {sectionSummaries.map((section) => {
                   const selected = activeTab === section.id;
                   return (
@@ -250,14 +250,14 @@ export default function Dashboard() {
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setActiveTab(section.id)}
-                      className={`flex min-h-[112px] flex-col justify-between gap-2 p-3 text-left sm:min-h-[132px] sm:p-3.5 ${
+                      className={`flex min-h-[112px] flex-col justify-between gap-2 neu-raised rounded-2xl p-3 text-left motion-safe:transition-shadow sm:min-h-[128px] sm:p-3.5 ${
                         selected
-                          ? "bg-primary text-white dark:bg-field"
-                          : "bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                          ? "!shadow-neu-in text-primary dark:text-primary-light"
+                          : "text-slate-900 hover:!shadow-neu-sm dark:text-slate-100"
                       }`}
                     >
                       <span className="flex w-full justify-between font-display text-[15px] font-semibold">
-                        <span className={selected ? "text-[#8DBBFF]" : "text-slate-600 dark:text-slate-400"}>{section.id}</span>
+                        <span className={selected ? "" : "text-slate-600 dark:text-slate-400"}>{section.id}</span>
                         <span>{section.average === null ? "—" : section.average.toFixed(2)}</span>
                       </span>
                       <span className="text-[13px] leading-snug">{section.title}</span>

@@ -28,29 +28,39 @@ body {
 
 :root {
   /* Score ramp 1 to 5, one hue so the order reads by lightness. */
-  --score-1: #D7E2F0;
-  --score-2: #A7C0E3;
-  --score-3: #6A95D0;
-  --score-4: #2E66B1;
-  --score-5: #04418B;
-  --score-text-1: #0A2240;
-  --score-text-2: #0A2240;
-  --score-text-3: #FFFFFF;
+  --score-1: #DCE6F1;
+  --score-2: #C8E0F4;
+  --score-3: #8AB6E2;
+  --score-4: #3D71B8;
+  --score-5: #1F4E8C;
+  --score-text-1: #14243A;
+  --score-text-2: #14243A;
+  --score-text-3: #14243A;
   --score-text-4: #FFFFFF;
   --score-text-5: #FFFFFF;
+
+  /* Soft UI (design Y): paired light and dark shadows. Raised and pressed
+     surfaces use the page colour so they read as part of the same material. */
+  --neu-out: -6px -6px 14px rgba(255, 255, 255, 0.95), 6px 6px 14px rgba(120, 140, 170, 0.35);
+  --neu-out-sm: -3px -3px 8px rgba(255, 255, 255, 0.9), 3px 3px 8px rgba(120, 140, 170, 0.32);
+  --neu-in: inset -4px -4px 10px rgba(255, 255, 255, 0.9), inset 4px 4px 10px rgba(120, 140, 170, 0.35);
 }
 
 html.dark {
-  --score-1: #1B3253;
-  --score-2: #2C5287;
-  --score-3: #4677BD;
-  --score-4: #74A4EA;
-  --score-5: #B2D1FF;
-  --score-text-1: #E8EFF8;
-  --score-text-2: #E8EFF8;
+  --score-1: #2A3340;
+  --score-2: #2E4664;
+  --score-3: #3F6797;
+  --score-4: #7FA9DD;
+  --score-5: #C7DDF6;
+  --score-text-1: #E8EEF6;
+  --score-text-2: #E8EEF6;
   --score-text-3: #FFFFFF;
-  --score-text-4: #061226;
-  --score-text-5: #061226;
+  --score-text-4: #10161E;
+  --score-text-5: #10161E;
+
+  --neu-out: -6px -6px 14px rgba(255, 255, 255, 0.04), 6px 6px 14px rgba(0, 0, 0, 0.45);
+  --neu-out-sm: -3px -3px 8px rgba(255, 255, 255, 0.04), 3px 3px 8px rgba(0, 0, 0, 0.42);
+  --neu-in: inset -4px -4px 10px rgba(255, 255, 255, 0.04), inset 4px 4px 10px rgba(0, 0, 0, 0.45);
 }
 
 @layer base {
@@ -71,6 +81,25 @@ html.dark {
   }
 }
 
+/* Fields inside a raised card read as pressed into it. Borders stay so error states still show. */
+.neu-raised input:not([type="checkbox"]):not([type="radio"]),
+.neu-raised select,
+.neu-raised textarea {
+  background-color: theme('colors.slate.100') !important;
+  box-shadow: var(--neu-in);
+}
+
+html.dark .neu-raised input:not([type="checkbox"]):not([type="radio"]),
+html.dark .neu-raised select,
+html.dark .neu-raised textarea {
+  background-color: theme('colors.slate.950') !important;
+}
+
+/* Flat cards sit one step lighter than the soft page colour. */
+html:not(.dark) .bg-white {
+  background-color: theme('colors.slate.50');
+}
+
 html.dark body {
   @apply bg-slate-950 text-slate-100;
 }
@@ -84,7 +113,7 @@ html.dark .bg-white {
 }
 
 html.dark .bg-white\/90 {
-  background-color: rgba(11, 34, 66, 0.9) !important;
+  background-color: rgba(35, 42, 52, 0.92) !important;
 }
 
 html.dark .bg-slate-100 {
@@ -92,7 +121,7 @@ html.dark .bg-slate-100 {
 }
 
 html.dark .bg-slate-50\/70 {
-  background-color: rgba(11, 34, 66, 0.72) !important;
+  background-color: rgba(35, 42, 52, 0.72) !important;
 }
 
 html.dark .bg-gray-50,
@@ -143,7 +172,7 @@ html.dark .text-slate-400 {
 html.dark .text-\[\#04418b\],
 html.dark .text-blue-700,
 html.dark .text-sky-600 {
-  color: #8DBBFF !important;
+  color: theme('colors.primary.light') !important;
 }
 
 html.dark .text-red-600,
@@ -194,7 +223,7 @@ html.dark .shadow-sm,
 html.dark .shadow,
 html.dark .shadow-md,
 html.dark .shadow-lg {
-  box-shadow: 0 16px 40px rgba(6, 18, 38, 0.45) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45) !important;
 }
 
 @layer components {
@@ -206,48 +235,70 @@ html.dark .shadow-lg {
     @apply bg-slate-950;
   }
 
+  /* Raised and pressed surfaces. Pro Max advises against soft shadows for dense
+     data, so tables and question panels stay flat cards with a border. */
+  /* Background set directly, not with @apply bg-slate-100, so the dark-mode
+     .bg-slate-100 override above does not carry over into these classes. */
+  .neu-raised,
+  .neu-pressed {
+    @apply rounded-2xl;
+    background-color: theme('colors.slate.100');
+  }
+
+  .neu-raised {
+    @apply shadow-neu;
+  }
+
+  .neu-pressed {
+    @apply shadow-neu-in;
+  }
+
+  html.dark .neu-raised,
+  html.dark .neu-pressed {
+    background-color: theme('colors.slate.950');
+  }
+
   .ui-hover-card {
-    @apply motion-safe:transition motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:border-[#04418b]/50 motion-safe:hover:ring-2 motion-safe:hover:ring-[#04418b]/10;
+    @apply motion-safe:transition motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:border-primary/50 motion-safe:hover:ring-2 motion-safe:hover:ring-primary/10;
   }
 
   .ui-hover-button {
-    @apply motion-safe:transition motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:border-[#04418b]/60 motion-safe:hover:ring-2 motion-safe:hover:ring-[#04418b]/15 motion-safe:active:translate-y-0;
+    @apply motion-safe:transition-shadow motion-safe:duration-150 motion-safe:ease-out;
   }
 
   .btn-base {
-    @apply inline-flex min-h-[2.75rem] items-center justify-center rounded-lg border px-4 py-2 font-display text-sm font-semibold;
-    @apply disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex min-h-[2.75rem] items-center justify-center rounded-xl border px-4 py-2 font-display text-sm font-medium shadow-neu-sm active:shadow-neu-in;
+    @apply disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none;
   }
 
   .btn-primary {
-    @apply btn-base ui-hover-button border-[#04418b] bg-[#04418b] text-white;
-    @apply hover:bg-[#03326a];
-    @apply dark:border-primary-light dark:bg-primary-light dark:text-slate-950 dark:hover:bg-[#8DBBFF];
+    @apply btn-base ui-hover-button border-primary bg-primary text-white;
+    @apply hover:bg-primary-dark;
+    @apply dark:border-primary-light dark:bg-primary-light dark:text-slate-950 dark:hover:bg-[#A6CBF4];
   }
 
   .btn-secondary {
-    @apply btn-base ui-hover-button border-slate-300 bg-white text-slate-700;
-    @apply hover:bg-slate-100;
-    @apply dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+    @apply btn-base ui-hover-button border-transparent text-slate-900;
+    @apply hover:text-primary;
+    @apply dark:text-slate-100 dark:hover:text-primary-light;
+    background-color: theme('colors.slate.100');
   }
 
   .btn-danger {
-    @apply btn-base ui-hover-button border-red-500 bg-red-500 text-white;
-    @apply hover:bg-red-600;
+    @apply btn-base ui-hover-button border-red-600 bg-red-600 text-white;
+    @apply hover:bg-red-700;
     @apply dark:border-red-500 dark:bg-red-500 dark:text-white dark:hover:bg-red-600;
   }
 
   .btn-ghost-primary {
-    @apply btn-base ui-hover-button border-[#04418b]/15 bg-[#04418b]/5 text-[#04418b];
-    @apply hover:bg-[#04418b]/10;
-    @apply dark:border-[#04418b]/30 dark:bg-[#04418b]/10 dark:text-[#8fc0ff] dark:hover:bg-[#04418b]/20;
+    @apply btn-base ui-hover-button border-transparent text-primary;
+    @apply hover:text-primary-dark;
+    @apply dark:text-primary-light;
+    background-color: theme('colors.slate.100');
   }
 
-  html.dark .ui-hover-button {
-    @apply motion-safe:hover:border-[#7db2ff]/60 motion-safe:hover:ring-[#7db2ff]/15;
-  }
-
-  html.dark .ui-hover-card {
-    @apply motion-safe:hover:border-[#7db2ff]/40 motion-safe:hover:ring-[#7db2ff]/10;
+  html.dark .btn-secondary,
+  html.dark .btn-ghost-primary {
+    background-color: theme('colors.slate.950');
   }
 }

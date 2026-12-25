@@ -1,19 +1,19 @@
 import defaultTheme from 'tailwindcss/defaultTheme'
 
-// Viewfinder palette: a cool, blue-tinted neutral scale so every slate/gray class
-// in the app picks up the brand without touching each page.
+// Soft UI palette (design Y): a soft blue-grey scale. 100 is the light page and
+// raised surface colour, 950 the dark page, so every slate/gray class follows the theme.
 const ink = {
-  50: '#F5F8FC',
-  100: '#EAF0F7',
-  200: '#D3DCE7',
-  300: '#B4C2D4',
-  400: '#8C9DB4',
-  500: '#5F7389',
-  600: '#4A5E78',
-  700: '#34475F',
-  800: '#1A3050',
-  900: '#0B2242',
-  950: '#061226',
+  50: '#F4F7FB',
+  100: '#E4EBF3',
+  200: '#C9D4E2',
+  300: '#A9B6C8',
+  400: '#94A3B8',
+  500: '#56667C',
+  600: '#465871',
+  700: '#333F52',
+  800: '#2C3440',
+  900: '#232A34',
+  950: '#1D232C',
 }
 
 /** @type {import('tailwindcss').Config} */
@@ -24,9 +24,9 @@ export default {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#04418b',
-          dark: '#022E66',
-          light: '#6FA8FF',
+          DEFAULT: '#1F4E8C',
+          dark: '#173C6C',
+          light: '#8DBBF0',
         },
         field: '#0A2A55',
         tally: '#F2B632',
@@ -48,14 +48,19 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"IBM Plex Sans Thai"', ...defaultTheme.fontFamily.sans],
-        display: ['"Bai Jamjuree"', '"IBM Plex Sans Thai"', ...defaultTheme.fontFamily.sans],
+        sans: ['Mitr', ...defaultTheme.fontFamily.sans],
+        display: ['Mitr', ...defaultTheme.fontFamily.sans],
       },
       borderRadius: {
-        lg: '6px',
-        xl: '8px',
-        '2xl': '10px',
-        '3xl': '14px',
+        lg: '12px',
+        xl: '14px',
+        '2xl': '16px',
+        '3xl': '24px',
+      },
+      boxShadow: {
+        neu: 'var(--neu-out)',
+        'neu-sm': 'var(--neu-out-sm)',
+        'neu-in': 'var(--neu-in)',
       },
     },
   },

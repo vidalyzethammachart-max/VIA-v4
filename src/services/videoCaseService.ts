@@ -2,6 +2,7 @@ import { supabase } from "../lib/supabaseClient";
 import { normalizeRole, roleAtLeast } from "../lib/roles";
 import { buildVideoCaseSummaryPayload } from "./videoCaseSummaryPayloadCore.js";
 import { resolveAggregateSourceIds } from "./videoCaseSourceIds.js";
+import { EvaluationDeleteError, deleteEvaluationById } from "./evaluationDeleteCore.js";
 
 export { buildVideoCaseSummaryPayload } from "./videoCaseSummaryPayloadCore.js";
 export { resolveAggregateSourceIds } from "./videoCaseSourceIds.js";
@@ -310,16 +311,16 @@ export async function getVideoCaseAggregateSourceIds(
 }
 
 export async function deleteVideoCaseEvaluation(evaluationId: number): Promise<void> {
-  const { error } = await supabase
-    .from("evaluations")
-    .delete()
-    .eq("id", evaluationId);
-
-  if (error) {
-    if (error.code === "23503") {
+  try {
+    await deleteEvaluationById(supabase, evaluationId);
+  } catch (error) {
+    if (error instanceof EvaluationDeleteError && error.code === "in_use") {
       throw new Error("This evaluation is used by a combined summary of this video. Delete that summary first.");
     }
-    throw new Error(error.message);
+    if (error instanceof EvaluationDeleteError && error.code === "not_allowed") {
+      throw new Error("This evaluation was not found or you do not have permission to delete it.");
+    }
+    throw error;
   }
 }
 

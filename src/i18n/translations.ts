@@ -208,6 +208,7 @@ export const translations: Record<Locale, Dictionary> = {
     "myForms.confirmDelete": "ลบรายการ",
     "myForms.deleteFailed": "ลบรายการไม่สำเร็จ",
     "myForms.deleteUsedInSummary": "ลบไม่ได้ เพราะแบบประเมินนี้ถูกใช้ในสรุปรวมของวิดีโอ กรุณาลบสรุปรวมนั้นก่อน",
+    "myForms.deleteNotAllowed": "ลบไม่ได้ ไม่พบรายการนี้ หรือคุณไม่มีสิทธิ์ลบรายการนี้",
 
     "preview.title": "ดูตัวอย่างเอกสาร",
     "preview.subtitle": "ดูเอกสารที่สร้างและเชื่อมโยงกับ evaluation นี้",
@@ -726,6 +727,7 @@ export const translations: Record<Locale, Dictionary> = {
     "myForms.confirmDelete": "Delete",
     "myForms.deleteFailed": "Failed to delete submission.",
     "myForms.deleteUsedInSummary": "This evaluation is used by a combined summary of its video. Delete that summary first.",
+    "myForms.deleteNotAllowed": "Cannot delete: the evaluation was not found or you do not have permission to delete it.",
 
     "preview.title": "Document Preview",
     "preview.subtitle": "Preview the generated document linked to this evaluation.",

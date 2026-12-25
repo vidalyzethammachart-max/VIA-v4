@@ -1,39 +1,37 @@
 import { useMemo, type ReactNode } from "react";
 
 import AuthPageControls from "./AuthPageControls";
-import ViewfinderFrame from "./Viewfinder";
 import { getSections } from "../config/sections";
 import { useLanguage } from "../i18n/useLanguage";
 import LogoBlue from "../assets/logo_no_bg.png";
 import LogoWhite from "../assets/logo_white.png";
 
+// Soft UI (design Y): the page and the form card share one colour; depth comes
+// from paired shadows. The nine criteria sit as raised chips beside the title.
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const { language, t } = useLanguage();
   const sections = useMemo(() => getSections(language), [language]);
 
   return (
-    <div className="grid min-h-screen bg-white dark:bg-slate-900 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-primary px-14 py-14 text-white dark:bg-field lg:flex xl:px-16">
-        <ViewfinderFrame />
-        <p className="relative flex items-center gap-2.5 font-display text-sm font-medium">
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-tally" />
-          {t("navbar.brand")}
-        </p>
-
-        <div className="relative max-w-xl space-y-5">
-          <img src={LogoWhite} alt="VIA" className="h-auto w-36" />
-          <h1 className="text-4xl font-semibold leading-tight xl:text-[2.875rem] xl:leading-[1.25]">
+    <div className="page-canvas grid min-h-screen lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <section className="hidden flex-col justify-center gap-7 px-14 py-14 lg:flex xl:px-20">
+        <img src={LogoBlue} alt="VIA" className="h-auto w-28 dark:hidden" />
+        <img src={LogoWhite} alt="VIA" className="hidden h-auto w-28 dark:block" />
+        <div className="max-w-2xl space-y-4">
+          <h1 className="text-4xl font-semibold leading-tight text-slate-900 dark:text-slate-50 xl:text-[2.75rem] xl:leading-[1.35]">
             {t("navbar.title")}
           </h1>
-          <p className="text-lg leading-relaxed text-[#D6E3F5]">{t("navbar.subtitle")}</p>
+          <p className="text-lg leading-relaxed text-slate-600 dark:text-slate-300">{t("navbar.subtitle")}</p>
         </div>
 
-        <div className="relative">
-          <p className="mb-3.5 font-display text-[15px] font-semibold">{t("auth.criteriaTitle")}</p>
-          <ol className="grid grid-cols-3 gap-x-6 gap-y-2.5">
+        <div className="max-w-2xl">
+          <p className="mb-4 font-display text-[15px] font-medium text-slate-900 dark:text-slate-100">{t("auth.criteriaTitle")}</p>
+          <ol className="grid grid-cols-3 gap-4">
             {sections.map((section) => (
-              <li key={section.id} className="flex gap-2.5 text-sm text-[#D6E3F5]">
-                <span className="min-w-3 font-display font-semibold text-white">{section.id}</span>
+              <li key={section.id} className="neu-raised flex items-center gap-3 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-slate-100">
+                <span className="neu-pressed flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-sm font-semibold text-primary dark:text-primary-light">
+                  {section.id}
+                </span>
                 {section.title}
               </li>
             ))}
@@ -41,11 +39,11 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </section>
 
-      <section className="relative flex flex-col justify-center px-5 pb-12 pt-24 sm:px-10 lg:px-14 xl:px-16">
+      <section className="relative flex flex-col justify-center px-5 pb-12 pt-24 sm:px-10 lg:px-12 xl:px-16">
         <AuthPageControls />
-        <div className="mx-auto w-full max-w-md">
-          <img src={LogoBlue} alt="VIA" className="mb-8 h-auto w-32 dark:hidden lg:hidden" />
-          <img src={LogoWhite} alt="VIA" className="mb-8 hidden h-auto w-32 dark:block lg:!hidden" />
+        <div className="neu-raised mx-auto w-full max-w-md rounded-3xl px-6 py-8 sm:px-10 sm:py-10">
+          <img src={LogoBlue} alt="VIA" className="mb-8 h-auto w-28 dark:hidden lg:hidden" />
+          <img src={LogoWhite} alt="VIA" className="mb-8 hidden h-auto w-28 dark:block lg:!hidden" />
           {children}
         </div>
       </section>

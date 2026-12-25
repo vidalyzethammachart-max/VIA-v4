@@ -42,6 +42,9 @@ export default function MyFormsDashboard() {
   // DOCX downloads are for admin and super_admin only; everyone else gets the PDF.
   const { role: authRole } = useAuthRole();
   const canDownloadDocx = roleAtLeast(normalizeRole(authRole), "admin");
+  const canSubmit = roleAtLeast(normalizeRole(authRole), "editor");
+  const resubmitPath = (item: EvaluationItem) =>
+    `/form-submit?${item.video_case_id ? `caseId=${encodeURIComponent(item.video_case_id)}&` : ""}from=${item.id}`;
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const navigationState = location.state as
     | { generated?: boolean; evaluationId?: number; submissionId?: string; aggregateId?: string }
@@ -95,6 +98,14 @@ export default function MyFormsDashboard() {
   useEffect(() => {
     void loadMyForms();
   }, [loadMyForms]);
+
+  // While a document is being created, check again every 10 seconds.
+  const hasPending = items.some((item) => item.document_status === "pending");
+  useEffect(() => {
+    if (!hasPending) return;
+    const intervalId = window.setInterval(() => void loadMyForms(), 10_000);
+    return () => window.clearInterval(intervalId);
+  }, [hasPending, loadMyForms]);
 
   const createDocumentSignedUrl = async (path: string) => {
     const { data, error } = await supabase.storage
@@ -221,15 +232,11 @@ export default function MyFormsDashboard() {
             <p className="font-semibold">
               {navigationState?.aggregateId
                 ? "Combined summary sent for re-analysis."
-                : "Evaluation sent for analysis."}
+                : t("myForms.submittedBanner")}
             </p>
-            <p className="mt-1 text-emerald-700">
-              {navigationState?.aggregateId
-                ? `Aggregate ID: ${navigationState.aggregateId}`
-                : navigationState?.evaluationId
-                  ? `Evaluation ID: ${navigationState.evaluationId}`
-                  : "Your submission has been saved and sent to the processing flow."}
-            </p>
+            {navigationState?.aggregateId && (
+              <p className="mt-1 text-emerald-700">{`Aggregate ID: ${navigationState.aggregateId}`}</p>
+            )}
           </section>
         )}
 
@@ -257,9 +264,15 @@ export default function MyFormsDashboard() {
               {t("myForms.quickAction")}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link to="/form-submit" className="btn-primary inline-flex">
-                {t("myForms.submitNewForm")}
-              </Link>
+              {canSubmit ? (
+                <Link to="/form-submit" className="btn-primary inline-flex">
+                  {t("myForms.submitNewForm")}
+                </Link>
+              ) : (
+                <Link to="/role-requests" className="btn-primary inline-flex">
+                  {t("home.needEditorStart")}
+                </Link>
+              )}
               <Link to="/video-groups" className="btn-secondary inline-flex">
                 {t(canDownloadDocx ? "videoGroups.navLabel" : "videoGroups.navLabelResults")}
               </Link>
@@ -272,6 +285,7 @@ export default function MyFormsDashboard() {
           <div className="border-b border-slate-200 px-5 py-4">
             <h2 className="text-lg font-semibold text-slate-900">{t("myForms.submissionsTitle")}</h2>
             <p className="mt-1 text-sm text-slate-500">{t("myForms.submissionsDesc")}</p>
+            {hasPending && <p className="mt-1 text-xs text-slate-500" role="status">{t("myForms.autoRefresh")}</p>}
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">
               <input
                 type="text"
@@ -382,6 +396,11 @@ export default function MyFormsDashboard() {
                       </>
                     ) : item.document_status === "failed" ? (
                       <>
+                        {canSubmit && (
+                          <Link to={resubmitPath(item)} className="btn-primary text-center">
+                            {t("myForms.resubmit")}
+                          </Link>
+                        )}
                         <Link to={`/preview/${item.id}`} className="btn-danger text-center">
                           {t("myForms.viewError")}
                         </Link>

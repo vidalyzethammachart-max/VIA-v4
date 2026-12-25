@@ -1,7 +1,7 @@
 // When an evaluation got stuck, the submitter (or an admin) resubmitted the same
-// video case, which created a second evaluation row. Users should see one entry per
-// case: a ready copy replaces every unfinished copy of the same user and case, and
-// without a ready copy only the newest unfinished one is shown.
+// video case, which created a second evaluation row. An unfinished copy is hidden once
+// a newer copy of the same user and case exists; the newest copy always shows, so an
+// evaluation sent after a finished one is not hidden by it. Every ready copy stays.
 
 const groupKey = (row) => (row?.user_id && row?.video_case_id ? `${row.user_id}\u0000${row.video_case_id}` : null);
 const createdMs = (row) => {
@@ -27,17 +27,21 @@ export function collapseSupersededEvaluations(rows) {
     const hasDocument = (row) => Boolean(row.pdf_storage_path || row.docx_storage_path);
     const withDocument = ready.filter(hasDocument);
     const shown = withDocument.length > 0 ? ready.filter((row) => hasDocument(row) || !known(row)) : ready;
-    if (ready.length > 0) shown.forEach((row) => visible.add(row));
-    else visible.add([...group].sort(newestFirst)[0]);
+    shown.forEach((row) => visible.add(row));
+    const newest = [...group].sort(newestFirst)[0];
+    if (newest.document_status !== "ready") visible.add(newest);
   }
   return (rows ?? []).filter((row) => !groupKey(row) || visible.has(row));
 }
 
-// The ready copy that replaces an unfinished evaluation, or null.
+// The newer ready copy that replaces an unfinished evaluation, or null. A ready copy
+// older than the record does not replace it: the record is a later evaluation.
 export function findSupersedingEvaluation(record, siblings) {
   const key = groupKey(record);
   if (!key || record.document_status === "ready") return null;
-  const ready = (siblings ?? []).filter((row) => row.id !== record.id && groupKey(row) === key && row.document_status === "ready");
+  const ready = (siblings ?? []).filter(
+    (row) => row.id !== record.id && groupKey(row) === key && row.document_status === "ready" && newestFirst(row, record) < 0,
+  );
   return ready.sort(newestFirst)[0] ?? null;
 }
 

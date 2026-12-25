@@ -13,6 +13,11 @@ import { findSupersedingEvaluation } from "../services/evaluationSupersedeCore.j
 import { isEvaluationStuck } from "../services/stuckEvaluationCore.js";
 import { getStuckEvaluationReport, reportStuckEvaluation } from "../services/stuckEvaluationService";
 
+function minutesSince(iso: string | null | undefined) {
+  const started = Date.parse(iso ?? "");
+  return Number.isFinite(started) ? Math.max(0, Math.floor((Date.now() - started) / 60000)) : null;
+}
+
 const DOCUMENTS_BUCKET = "evaluation-documents";
 
 type PreviewRecord = {
@@ -56,12 +61,19 @@ export default function PreviewPage() {
   const [stuckReportError, setStuckReportError] = useState<string | null>(null);
 
   const dispatchError = (location.state as { dispatchError?: string } | null)?.dispatchError;
+  const justSubmitted = Boolean((location.state as { justSubmitted?: boolean } | null)?.justSubmitted);
   const hasStorageArtifact = Boolean(record?.pdf_storage_path || record?.docx_storage_path);
   const isStuck = isEvaluationStuck(record);
   const isAdmin = roleAtLeast(normalizeRole(authRole), "admin");
   // RLS lets only the owner, a case leader or an admin delete; this page offers it to owner and admin.
   const canDelete = Boolean(record && authUser && (record.user_id === authUser.id || isAdmin));
   const canReportStuck = Boolean(record && authUser && (record.user_id === authUser.id || isAdmin));
+  // The form reloads the owner's stored scores; only the owner can send them again.
+  const canResubmit = Boolean(record && authUser && record.user_id === authUser.id && roleAtLeast(normalizeRole(authRole), "editor"));
+  const resubmitPath = record
+    ? `/form-submit?${record.video_case_id ? `caseId=${encodeURIComponent(record.video_case_id)}&` : ""}from=${record.id}`
+    : "/form-submit";
+  const elapsedMinutes = minutesSince(record?.created_at);
 
   useEffect(() => {
     if (!isStuck || !canReportStuck || !record) return;
@@ -343,6 +355,14 @@ export default function PreviewPage() {
                 ? t("myForms.failedQuota")
                 : record.document_error || t("preview.generatorNoDoc")}
             </p>
+            {canResubmit && (
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Link to={resubmitPath} className="btn-primary text-center">
+                  {t("preview.resubmit")}
+                </Link>
+                <p className="text-sm text-red-700">{t("preview.resubmitHint")}</p>
+              </div>
+            )}
           </section>
         ) : record?.document_status !== "ready" || artifactLoading || !hasStorageArtifact ? (
           <section className="rounded-2xl border border-amber-200 bg-amber-50 p-8 shadow-sm">
@@ -350,8 +370,55 @@ export default function PreviewPage() {
               {isStuck ? t("preview.stuckTitle") : t("preview.processingTitle")}
             </h3>
             <p className="mt-2 text-sm text-amber-800">
-              {isStuck ? t("preview.stuckDesc") : t("preview.processingDesc")}
+              {isStuck ? t("preview.stuckDesc") : justSubmitted ? t("preview.justSubmitted") : t("preview.processingDesc")}
             </p>
+            {record?.document_status === "pending" && (
+              <ol className="mt-5 space-y-3" aria-label={t("preview.processingTitle")}>
+                {[
+                  { key: "saved", label: t("preview.stepSaved"), state: "done" },
+                  { key: "sent", label: t("preview.stepSent"), state: dispatchError ? "error" : "done" },
+                  {
+                    key: "generating",
+                    label: t("preview.stepGenerating"),
+                    state: dispatchError ? "todo" : "current",
+                    detail: elapsedMinutes !== null && !dispatchError
+                      ? `${t("preview.elapsed", { minutes: elapsedMinutes })}${isStuck ? "" : ` · ${t("preview.stuckHint")}`}`
+                      : null,
+                  },
+                  { key: "ready", label: t("preview.stepReady"), state: "todo" },
+                ].map((item, index) => (
+                  <li key={item.key} className="flex items-start gap-3">
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                        item.state === "done"
+                          ? "bg-emerald-700 text-white"
+                          : item.state === "current"
+                            ? "bg-primary text-white ring-4 ring-primary/20"
+                            : item.state === "error"
+                              ? "bg-red-700 text-white"
+                              : "border border-amber-400 text-amber-800"
+                      }`}
+                    >
+                      {item.state === "done" ? "✓" : item.state === "error" ? "!" : index + 1}
+                    </span>
+                    <span className="flex flex-col">
+                      <span className={`text-sm ${item.state === "current" ? "font-semibold text-amber-950" : "text-amber-900"}`}>
+                        {item.label}
+                      </span>
+                      {item.detail && <span className="text-xs text-amber-800">{item.detail}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {justSubmitted && (
+              <div className="mt-5">
+                <Link to="/form-submit" className="btn-secondary text-sm">
+                  {t("preview.nextEvaluation")}
+                </Link>
+              </div>
+            )}
             {isStuck && canReportStuck && (
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 {stuckReported ? (

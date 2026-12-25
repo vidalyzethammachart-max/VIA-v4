@@ -20,7 +20,10 @@ test("the preview's 'view stuck list' link opens the stuck jobs page, not the ad
 
 test("the case page's back button names its real destination, the group list", () => {
   const source = read("../src/page/VideoCaseDetailPage.tsx");
-  assert.equal(linkText(source, '"/video-groups"'), "กลับไปรายการแบบประเมินกลุ่ม");
+  assert.equal(linkText(source, '"/video-groups"'), '{t("videoCase.backToGroups")}');
+  const translations = read("../src/i18n/translations.ts");
+  assert.match(translations, /"videoCase\.backToGroups": "กลับไปรายการแบบประเมินกลุ่ม"/);
+  assert.match(translations, /"videoCase\.backToGroups": "Back to group evaluations"/);
   assert.doesNotMatch(source, /กลับไปรายการวิดีโอ/);
 });
 

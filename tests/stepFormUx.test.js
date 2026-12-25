@@ -38,7 +38,6 @@ test("after sending, the form opens the evaluation's status page", () => {
   const source = read("../src/page/FormSubmit.tsx");
   assert.match(source, /navigate\(`\/preview\/\$\{evaluationId\}`, \{\s*replace: true,\s*state: \{ justSubmitted: true/);
   const preview = read("../src/page/PreviewPage.tsx");
-  assert.match(preview, /if \(!justSubmitted && loaded\.document_status !== "ready"/);
   assert.match(preview, /preview\.stepGenerating/);
 });
 

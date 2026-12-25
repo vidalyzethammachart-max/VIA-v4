@@ -133,8 +133,7 @@ export default function PreviewPage() {
 
       const loaded = data as PreviewRecord;
       // A stuck evaluation whose case was resubmitted and finished opens the finished copy.
-      // Not right after a submit: the evaluation just sent is the one to follow.
-      if (!justSubmitted && loaded.document_status !== "ready" && loaded.user_id && loaded.video_case_id) {
+      if (loaded.document_status !== "ready" && loaded.user_id && loaded.video_case_id) {
         const { data: siblings } = await supabase
           .from("evaluations")
           .select("id, user_id, video_case_id, document_status, created_at")
@@ -153,7 +152,7 @@ export default function PreviewPage() {
     };
 
     void loadPreview();
-  }, [evaluationId, navigate, t, justSubmitted]);
+  }, [evaluationId, navigate, t]);
 
   useEffect(() => {
     if (!record || record.document_status !== "pending") {

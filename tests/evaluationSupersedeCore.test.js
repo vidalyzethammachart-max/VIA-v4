@@ -12,10 +12,21 @@ test("a stuck evaluation is hidden once a resubmission of the same case is ready
   assert.deepEqual(collapseSupersededEvaluations([recovered, stuck]).map((x) => x.id), [305]);
 });
 
-test("a ready evaluation also replaces a newer stuck or failed one", () => {
+test("an evaluation sent after a ready one is shown next to it, not hidden", () => {
   const ready = item(10, "ready", "2026-10-26T00:00:00Z");
   const failed = item(11, "failed", "2026-10-29T00:00:00Z");
-  assert.deepEqual(collapseSupersededEvaluations([failed, ready]).map((x) => x.id), [10]);
+  const pending = item(12, "pending", "2026-10-29T00:00:00Z", { video_case_id: "case-b" });
+  const readyB = item(9, "ready", "2026-10-20T00:00:00Z", { video_case_id: "case-b" });
+  assert.deepEqual(collapseSupersededEvaluations([failed, ready, pending, readyB]).map((x) => x.id), [11, 10, 12, 9]);
+});
+
+test("an unfinished copy between two ready ones is hidden by the newer ready one", () => {
+  const rows = [
+    item(1, "ready", "2026-10-20T00:00:00Z"),
+    item(2, "failed", "2026-10-25T00:00:00Z"),
+    item(3, "ready", "2026-10-29T00:00:00Z"),
+  ];
+  assert.deepEqual(collapseSupersededEvaluations(rows).map((x) => x.id), [1, 3]);
 });
 
 test("without a ready copy only the newest unfinished copy is shown", () => {
@@ -63,6 +74,8 @@ test("a ready evaluation, or one without a case or a ready copy, is not redirect
   assert.equal(findSupersedingEvaluation(noCase, [item(5, "ready", "2026-10-27T00:00:00Z", { video_case_id: null })]), null);
   const stuck = item(282, "pending", "2026-10-26T00:00:00Z");
   assert.equal(findSupersedingEvaluation(stuck, [item(297, "pending", "2026-10-29T00:00:00Z")]), null);
+  // A ready copy from before is an earlier evaluation, not a replacement.
+  assert.equal(findSupersedingEvaluation(stuck, [item(200, "ready", "2026-10-20T00:00:00Z")]), null);
   assert.equal(findSupersedingEvaluation(stuck, [item(305, "ready", "2026-10-29T00:00:00Z", { user_id: "u2" })]), null);
 });
 

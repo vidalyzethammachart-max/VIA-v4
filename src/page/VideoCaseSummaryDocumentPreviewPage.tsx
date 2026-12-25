@@ -231,7 +231,7 @@ export default function VideoCaseSummaryDocumentPreviewPage() {
     queryError || stateError || (artifactUrls ? null : artifactError);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
 
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 md:py-8">

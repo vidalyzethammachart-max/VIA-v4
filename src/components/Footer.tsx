@@ -8,7 +8,7 @@ export default function Footer() {
 
   return (
     <footer
-      className={`${isDark ? "bg-slate-950 text-slate-100" : "bg-[#04418b] text-white"} mt-auto transition-colors`}
+      className={`${isDark ? "border-t border-slate-800 bg-slate-900 text-slate-100" : "bg-[#04418b] text-white"} mt-auto transition-colors`}
     >
       <div className="mx-auto max-w-7xl px-6 py-12">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-3">

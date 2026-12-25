@@ -120,7 +120,7 @@ export default function SuperAdminErrorsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
       <ErrorNoticeModal isOpen={popupError !== null} detail={popupError} onClose={() => setPopupError(null)} />
       <ConfirmModal

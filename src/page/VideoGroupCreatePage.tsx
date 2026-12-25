@@ -156,7 +156,7 @@ export default function VideoGroupCreatePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
       <ErrorNoticeModal isOpen={loadErrorPopup !== null} detail={loadErrorPopup} onClose={() => setLoadErrorPopup(null)} />
       <ErrorNoticeModal isOpen={errorPopup !== null} detail={errorPopup} onClose={() => setErrorPopup(null)} />

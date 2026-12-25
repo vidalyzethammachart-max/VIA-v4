@@ -6,7 +6,7 @@ type AuthAlertProps = {
 const alertStyles: Record<AuthAlertProps["variant"], string> = {
   success: "border-green-200 bg-green-100 text-green-700",
   error: "border-red-200 bg-red-100 text-red-700",
-  info: "border-blue-200 bg-blue-100 text-blue-700",
+  info: "border-[#04418b]/20 bg-[#E3ECF8] text-primary dark:border-[#6FA8FF]/30 dark:bg-[#0F2A50] dark:text-[#8DBBFF]",
 };
 
 export default function AuthAlert({ variant, message }: AuthAlertProps) {

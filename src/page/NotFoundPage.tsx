@@ -17,7 +17,7 @@ export default function NotFoundPage() {
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">{t("notFound.description")}</p>
         <Link
           to="/"
-          className="ui-hover-button mt-8 inline-flex min-h-12 items-center justify-center rounded-lg border border-[#04418b] bg-[#04418b] px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#03326a]"
+          className="btn-primary mt-8 min-h-12 px-6"
         >
           {t("notFound.backHome")}
         </Link>

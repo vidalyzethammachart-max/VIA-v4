@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { accountingService } from "../services/accountingService";
 import MainNavbar from "../components/MainNavbar";
-import { getSections } from "../config/sections";
+import { getLikertLabels, getSections } from "../config/sections";
 import { useAuthRole } from "../hooks/useAuthRole";
 import { useLanguage } from "../i18n/useLanguage";
 import { normalizeRole, roleAtLeast } from "../lib/roles";
@@ -93,81 +93,104 @@ export default function Dashboard() {
   }, [authLoading, userId, fetchDashboard, navigate]);
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+      <div className="page-canvas min-h-screen">
         <MainNavbar />
         <div className="flex min-h-[60vh] items-center justify-center">
-          <div className="text-lg text-gray-600 dark:text-gray-400">{t("common.loading")}</div>
+          <div className="text-lg text-slate-600 dark:text-slate-400">{t("common.loading")}</div>
         </div>
       </div>
     );
   }
 
   const activeSectionData = stats.find((section) => section.id === activeTab);
+  const sectionSummaries = stats.map((section) => {
+    const answered = section.questions.filter((question) => question.count > 0);
+    const average = answered.length
+      ? answered.reduce((sum, question) => sum + question.average, 0) / answered.length
+      : null;
+    const count = section.questions.reduce((max, question) => Math.max(max, question.count), 0);
+    return { id: section.id, title: section.title, average, count };
+  });
+  const activeSummary = sectionSummaries.find((section) => section.id === activeTab);
+  const ratingLabels = getLikertLabels(language);
+  const segmentedButton = (pressed: boolean) =>
+    `inline-flex min-h-9 items-center rounded-lg px-3.5 font-display text-sm ${
+      pressed
+        ? "bg-primary font-semibold text-white dark:bg-primary-light dark:text-slate-950"
+        : "font-medium text-slate-900 hover:bg-white dark:text-slate-200 dark:hover:bg-slate-800"
+    }`;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-8">
-          <h1 className="mb-2 text-3xl font-bold text-gray-900 dark:text-gray-100">
-            {t("dashboard.title")}
-          </h1>
-          {model && <p className="text-gray-500 dark:text-gray-400">
-            {t("dashboard.totalResponses", { count: totalResponses })}
-          </p>}
-          <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="text-3xl font-semibold text-slate-900 dark:text-white sm:text-[2.125rem]">
+              {t("dashboard.title")}
+            </h1>
+            {model && <p className="mt-1.5 text-[15px] text-slate-600 dark:text-slate-400">
+              {t("dashboard.totalResponses", { count: totalResponses })}
+            </p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {updatedAt && <span className="text-[13px] text-slate-600 dark:text-slate-400">{th ? "อัปเดตล่าสุด" : "Last updated"} {updatedAt.toLocaleTimeString()}</span>}
             <button type="button" className="btn-secondary" disabled={refreshing} onClick={() => void fetchDashboard()}>
               {refreshing ? (th ? "กำลังอัปเดต..." : "Updating...") : (th ? "รีเฟรชข้อมูล" : "Refresh")}
             </button>
-            <Link to="/video-groups" className="btn-secondary">{t(roleAtLeast(normalizeRole(authRole), "admin") ? "videoGroups.navLabel" : "videoGroups.navLabelResults")}</Link>
-            {updatedAt && <span className="text-xs text-slate-500">{th ? "อัปเดตล่าสุด" : "Last updated"} {updatedAt.toLocaleTimeString()}</span>}
+            <Link to="/video-groups" className="btn-primary">{t(roleAtLeast(normalizeRole(authRole), "admin") ? "videoGroups.navLabel" : "videoGroups.navLabelResults")}</Link>
           </div>
         </div>
 
-        {errorMessage && <div role="alert" className="mb-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">
+        {errorMessage && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">
           {th ? "โหลดข้อมูล Dashboard ไม่สำเร็จ กรุณากดรีเฟรชเพื่อลองอีกครั้ง" : "Could not load dashboard data. Refresh to try again."}
           {data && <p>{th ? "ข้อมูลด้านล่างเป็นข้อมูลจากการโหลดสำเร็จครั้งล่าสุด" : "Showing the last successfully loaded data."}</p>}
         </div>}
 
         {model && <>
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              [th ? "วิดีโอที่ใช้งาน" : "Active videos", model.caseCount],
-              [th ? "ผลประเมินรายบุคคล" : "Individual evaluations", totalResponses],
-              [th ? "ผลรวมการประเมิน" : "Combined summaries", model.summaryCount],
-              [th ? "รายงานพร้อมเปิด" : "Reports ready", model.readyDocumentCount],
-            ].map(([label, count]) => <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-              <p className="text-sm text-slate-500 dark:text-slate-400">{label}</p>
-              <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-slate-100">{count}</p>
-            </div>)}
+          <div>
+            <dl className="grid grid-cols-2 bg-primary text-white dark:bg-field lg:grid-cols-4">
+              {[
+                [th ? "วิดีโอที่ใช้งาน" : "Active videos", model.caseCount],
+                [th ? "ผลประเมินรายบุคคล" : "Individual evaluations", totalResponses],
+                [th ? "ผลรวมการประเมิน" : "Combined summaries", model.summaryCount],
+                [th ? "รายงานพร้อมเปิด" : "Reports ready", model.readyDocumentCount],
+              ].map(([label, count], index) => <div key={label} className={`flex flex-col-reverse px-5 py-4 sm:px-6 ${index > 0 ? "border-l border-white/20 dark:border-[#A0C4FF]/20" : ""} ${index === 2 ? "max-lg:border-l-0" : ""} ${index >= 2 ? "max-lg:border-t max-lg:border-white/20" : ""}`}>
+                <dt className="text-sm text-[#C9D9EF]">{label}</dt>
+                <dd className="mb-1 font-display text-3xl font-semibold sm:text-[2.375rem] sm:leading-tight">{count}</dd>
+              </div>)}
+            </dl>
+            <p className="mt-3 text-[13px] leading-relaxed text-slate-600 dark:text-slate-400">
+              {th ? "แสดงข้อมูลตามสิทธิ์ของคุณ ไม่รวมวิดีโอในถังขยะ กราฟด้านล่างใช้ผลประเมินรายบุคคลโดยไม่นับผลรวมซ้ำ และอัปเดตอัตโนมัติทุก 30 วินาทีขณะเปิดหน้านี้" : "Shows data you can access, excluding trashed videos. Charts use individual evaluations without double-counting summaries. Updates every 30 seconds while visible."}
+            </p>
           </div>
-          <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">
-            {th ? "แสดงข้อมูลตามสิทธิ์ของคุณ ไม่รวมวิดีโอในถังขยะ กราฟด้านล่างใช้ผลประเมินรายบุคคลโดยไม่นับผลรวมซ้ำ และอัปเดตอัตโนมัติทุก 30 วินาทีขณะเปิดหน้านี้" : "Shows data you can access, excluding trashed videos. Charts use individual evaluations without double-counting summaries. Updates every 30 seconds while visible."}
-          </p>
-          <section className="mb-8 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800 sm:p-6">
-            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">{th ? "ผลวิเคราะห์วิดีโอและรายงาน" : "Video analyses and reports"}</h2>
-            <div className="my-4 flex flex-wrap gap-2" role="group" aria-label={th ? "ประเภทผลวิเคราะห์" : "Analysis type"}>
-              {(["all", "evaluation", "aggregate"] as const).map(kind => <button key={kind} type="button" aria-pressed={activityKind === kind}
-                className={activityKind === kind ? "btn-primary" : "btn-secondary"}
-                onClick={() => { setActivityKind(kind); setVisibleCount(8); }}>
-                {kind === "all" ? (th ? "ทั้งหมด" : "All") : kind === "evaluation" ? (th ? "รายบุคคล" : "Individual") : (th ? "ผลรวมแบบกลุ่ม" : "Group summaries")} ({activityCounts[kind]})
-              </button>)}
+
+          <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:px-7 sm:py-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="text-xl font-semibold text-slate-900 dark:text-white">{th ? "ผลวิเคราะห์วิดีโอและรายงาน" : "Video analyses and reports"}</h2>
+              <div className="flex flex-wrap gap-1 self-start rounded-xl bg-slate-100 p-1 dark:bg-slate-950" role="group" aria-label={th ? "ประเภทผลวิเคราะห์" : "Analysis type"}>
+                {(["all", "evaluation", "aggregate"] as const).map(kind => <button key={kind} type="button" aria-pressed={activityKind === kind}
+                  className={segmentedButton(activityKind === kind)}
+                  onClick={() => { setActivityKind(kind); setVisibleCount(8); }}>
+                  {kind === "all" ? (th ? "ทั้งหมด" : "All") : kind === "evaluation" ? (th ? "รายบุคคล" : "Individual") : (th ? "ผลรวมแบบกลุ่ม" : "Group summaries")} ({activityCounts[kind]})
+                </button>)}
+              </div>
             </div>
-            {activities.length === 0 ? <p className="py-6 text-sm text-slate-500">{th ? "ยังไม่มีผลวิเคราะห์ประเภทนี้" : "No analyses of this type yet."}</p> : <>
-              <ul className="divide-y divide-slate-200 md:hidden dark:divide-slate-700">
-                {activities.slice(0, visibleCount).map(row => <li key={row.id} className="py-3 text-sm text-slate-700 dark:text-slate-200">
+            {activities.length === 0 ? <p className="py-6 text-sm text-slate-600 dark:text-slate-400">{th ? "ยังไม่มีผลวิเคราะห์ประเภทนี้" : "No analyses of this type yet."}</p> : <>
+              <ul className="mt-3 divide-y divide-slate-200 md:hidden dark:divide-slate-800">
+                {activities.slice(0, visibleCount).map(row => <li key={row.id} className="py-3 text-sm text-slate-900 dark:text-slate-200">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      {row.videoCaseId ? <Link to={`/video-cases/${row.videoCaseId}`} className="break-words font-semibold text-[#04418b] dark:text-sky-300">{row.title}</Link> : <span className="break-words font-semibold">{row.title}</span>}
-                      <p className="mt-1 text-xs text-slate-500">
+                      {row.videoCaseId ? <Link to={`/video-cases/${row.videoCaseId}`} className="break-words font-semibold text-primary dark:text-[#8DBBFF]">{row.title}</Link> : <span className="break-words font-semibold">{row.title}</span>}
+                      <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                         {row.kind === "aggregate" ? (th ? `ผลรวม ${row.sourceCount} รายการ` : `${row.sourceCount} combined`) : `${th ? "รายบุคคล" : "Individual"} ${row.id.replace("evaluation-", "#")}`}
-                        {" · "}{new Date(row.createdAt).toLocaleString(language === "th" ? "th-TH" : "en-US", { dateStyle: "short", timeStyle: "short" })}
+                        {", "}{new Date(row.createdAt).toLocaleString(language === "th" ? "th-TH" : "en-US", { dateStyle: "short", timeStyle: "short" })}
                       </p>
                     </div>
-                    <span className="shrink-0 text-base font-bold">{row.average === null ? "—" : row.average.toFixed(2)}</span>
+                    <span className="shrink-0 font-display text-lg font-semibold">{row.average === null ? "—" : row.average.toFixed(2)}</span>
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-500">{row.documentPath ? (th ? "พร้อมเปิด" : "Ready") : documentStatusLabel(row.documentStatus, th, row.createdAt)}</span>
+                    <DocumentState ready={Boolean(row.documentPath)} label={row.documentPath ? (th ? "พร้อมเปิด" : "Ready") : documentStatusLabel(row.documentStatus, th, row.createdAt)} />
                     <div className="flex gap-2">
                       <Link to={row.resultPath} className="btn-secondary whitespace-nowrap text-xs">{th ? "ดูผล" : "View result"}</Link>
                       {row.documentPath && <Link to={row.documentPath} className="btn-primary whitespace-nowrap text-xs">{documentLabel}</Link>}
@@ -175,22 +198,22 @@ export default function Dashboard() {
                   </div>
                 </li>)}
               </ul>
-              <div className="hidden overflow-x-auto md:block">
+              <div className="mt-3 hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[700px] text-left text-sm">
-                  <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr>
-                    {(th ? ["วิดีโอ", "ประเภท", "วันที่", "คะแนนเฉลี่ย", "เอกสาร", "เปิดดู"] : ["Video", "Type", "Date", "Average", "Document", "View"]).map(label => <th key={label} className="px-3 py-3 font-medium">{label}</th>)}
+                  <thead className="border-b border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-400"><tr>
+                    {(th ? ["วิดีโอ", "ประเภท", "วันที่", "คะแนนเฉลี่ย", "เอกสาร", "เปิดดู"] : ["Video", "Type", "Date", "Average", "Document", "View"]).map((label, index) => <th key={label} className={`px-2 py-2.5 font-medium ${index === 3 ? "text-right" : ""}`}>{label}</th>)}
                   </tr></thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                    {activities.slice(0, visibleCount).map(row => <tr key={row.id} className="text-slate-700 dark:text-slate-200">
-                      <td className="max-w-[260px] break-words px-3 py-3">
-                        {row.videoCaseId ? <Link to={`/video-cases/${row.videoCaseId}`} className="font-semibold text-[#04418b] dark:text-sky-300">{row.title}</Link> : <span className="font-semibold">{row.title}</span>}
-                        <p className="mt-1 text-xs text-slate-500">{row.id.replace("evaluation-", "#").replace("aggregate-", "")}</p>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {activities.slice(0, visibleCount).map(row => <tr key={row.id} className="text-slate-900 dark:text-slate-200">
+                      <td className="max-w-[280px] break-words px-2 py-3">
+                        {row.videoCaseId ? <Link to={`/video-cases/${row.videoCaseId}`} className="font-semibold text-primary dark:text-[#8DBBFF]">{row.title}</Link> : <span className="font-semibold">{row.title}</span>}
+                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{row.id.replace("evaluation-", "#").replace("aggregate-", "")}</p>
                       </td>
-                      <td className="px-3 py-3">{row.kind === "aggregate" ? (th ? `ผลรวม ${row.sourceCount} รายการ` : `${row.sourceCount} evaluations combined`) : (th ? "รายบุคคล" : "Individual")}</td>
-                      <td className="px-3 py-3">{new Date(row.createdAt).toLocaleString(language === "th" ? "th-TH" : "en-US")}</td>
-                      <td className="px-3 py-3 font-semibold">{row.average === null ? "—" : row.average.toFixed(2)}</td>
-                      <td className="px-3 py-3">{row.documentPath ? (th ? "พร้อมเปิด" : "Ready") : documentStatusLabel(row.documentStatus, th, row.createdAt)}</td>
-                      <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
+                      <td className="px-2 py-3">{row.kind === "aggregate" ? (th ? `ผลรวม ${row.sourceCount} รายการ` : `${row.sourceCount} evaluations combined`) : (th ? "รายบุคคล" : "Individual")}</td>
+                      <td className="px-2 py-3 text-slate-600 dark:text-slate-400">{new Date(row.createdAt).toLocaleString(language === "th" ? "th-TH" : "en-US")}</td>
+                      <td className="px-2 py-3 text-right font-display text-base font-semibold">{row.average === null ? "—" : row.average.toFixed(2)}</td>
+                      <td className="px-2 py-3"><DocumentState ready={Boolean(row.documentPath)} label={row.documentPath ? (th ? "พร้อมเปิด" : "Ready") : documentStatusLabel(row.documentStatus, th, row.createdAt)} /></td>
+                      <td className="px-2 py-3"><div className="flex flex-wrap gap-2">
                         <Link to={row.resultPath} className="btn-secondary whitespace-nowrap text-xs">{th ? "ดูผล" : "View result"}</Link>
                         {row.documentPath && <Link to={row.documentPath} className="btn-primary whitespace-nowrap text-xs">{documentLabel}</Link>}
                       </div></td>
@@ -201,275 +224,179 @@ export default function Dashboard() {
               {activities.length > visibleCount && <button type="button" className="btn-secondary mt-4" onClick={() => setVisibleCount(count => count + 8)}>{th ? "แสดงเพิ่มเติม" : "Show more"}</button>}
             </>}
           </section>
-        </>}
 
-        {model && <>
-        <div className="mb-8 flex flex-col items-start justify-between gap-6 xl:flex-row">
-          <div className="w-full flex-1">
-            <span className="mb-2 block text-sm font-medium text-gray-500 dark:text-gray-400">
-              {t("dashboard.selectSection")}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {sections.map((section) => (
-                <button
-                  key={section.id}
-                  onClick={() => setActiveTab(section.id)}
-                  className={`ui-hover-button whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
-                    activeTab === section.id
-                      ? "bg-[#04418b] text-white shadow-md"
-                      : "border border-gray-200 bg-white text-gray-600 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-300"
-                  }`}
-                >
-                  {section.title}
+          <section className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <h2 className="text-xl font-semibold text-slate-900 dark:text-white">{t("dashboard.sectionScores")}</h2>
+              <div className="flex gap-1 self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900" role="group" aria-label={t("dashboard.chartMode")}>
+                <button type="button" aria-pressed={chartType === "bar"} onClick={() => setChartType("bar")} className={`${segmentedButton(chartType === "bar")} gap-2`}>
+                  <BarChartIcon />
+                  {t("dashboard.barChart")}
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex-shrink-0">
-            <span className="mb-2 block text-sm font-medium text-gray-500 dark:text-gray-400">
-              {t("dashboard.chartMode")}
-            </span>
-            <div className="flex w-full rounded-lg border border-gray-200 bg-white p-1 shadow-sm dark:border-slate-600 dark:bg-slate-800 sm:w-auto">
-              <button
-                onClick={() => setChartType("bar")}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium sm:flex-none ${
-                  chartType === "bar"
-                    ? "bg-blue-50 text-[#04418b] dark:bg-blue-900/30 dark:text-blue-300"
-                    : "text-gray-500 dark:text-gray-400"
-                }`}
-              >
-                <BarChartIcon />
-                {t("dashboard.barChart")}
-              </button>
-              <button
-                onClick={() => setChartType("donut")}
-                className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium sm:flex-none ${
-                  chartType === "donut"
-                    ? "bg-blue-50 text-[#04418b] dark:bg-blue-900/30 dark:text-blue-300"
-                    : "text-gray-500 dark:text-gray-400"
-                }`}
-              >
-                <DonutChartIcon />
-                {t("dashboard.donutChart")}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {activeSectionData ? (
-          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow dark:border-slate-700 dark:bg-slate-800">
-            <div className="flex items-center justify-between bg-[#04418b] px-6 py-4">
-              <h2 className="text-xl font-semibold text-white">
-                {activeSectionData.title}
-              </h2>
-              <span className="text-sm text-white/80">
-                {t("dashboard.sectionLabel", { id: activeSectionData.id })}
-              </span>
+                <button type="button" aria-pressed={chartType === "donut"} onClick={() => setChartType("donut")} className={`${segmentedButton(chartType === "donut")} gap-2`}>
+                  <DonutChartIcon />
+                  {t("dashboard.donutChart")}
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-10 p-6">
-              {activeSectionData.questions.map((question, idx) => (
-                <div
-                  key={question.id}
-                  className="border-b border-slate-300 pb-8 last:border-0 last:pb-0 dark:border-slate-700"
-                >
-                  <div className="flex flex-col gap-8 md:flex-row">
-                    <div className="flex-1 space-y-4">
-                      <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">
-                        {idx + 1}. {question.label}
-                      </h3>
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+              <div role="group" aria-label={t("dashboard.selectSection")} className="grid grid-cols-3 gap-px border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
+                {sectionSummaries.map((section) => {
+                  const selected = activeTab === section.id;
+                  return (
+                    <button
+                      key={section.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setActiveTab(section.id)}
+                      className={`flex min-h-[112px] flex-col justify-between gap-2 p-3 text-left sm:min-h-[132px] sm:p-3.5 ${
+                        selected
+                          ? "bg-primary text-white dark:bg-field"
+                          : "bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      <span className="flex w-full justify-between font-display text-[15px] font-semibold">
+                        <span className={selected ? "text-[#8DBBFF]" : "text-slate-600 dark:text-slate-400"}>{section.id}</span>
+                        <span>{section.average === null ? "—" : section.average.toFixed(2)}</span>
+                      </span>
+                      <span className="text-[13px] leading-snug">{section.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-                      {chartType === "bar" ? (
-                        <div className="space-y-3 pt-2">
-                          {[5, 4, 3, 2, 1].map((score) => {
-                            const count = question.scores[score] || 0;
-                            const percentage =
-                              question.count > 0
-                                ? (count / question.count) * 100
-                                : 0;
+              {activeSectionData && activeSummary ? (
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-5 dark:border-slate-800 dark:bg-slate-900 sm:px-7 sm:py-6">
+                  <div className="flex flex-col gap-2 border-b border-slate-200 pb-4 dark:border-slate-800 sm:flex-row sm:items-baseline sm:justify-between">
+                    <h3 className="text-lg font-semibold text-slate-900 dark:text-white sm:text-xl">
+                      {t("dashboard.sectionLabel", { id: activeSectionData.id })} {activeSectionData.title}
+                    </h3>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      <span className="mr-1.5 font-display text-3xl font-semibold text-slate-900 dark:text-white">
+                        {activeSummary.average === null ? "—" : activeSummary.average.toFixed(2)}
+                      </span>
+                      {t("dashboard.outOfFive")}, {t("dashboard.sectionAverageOf", { count: activeSummary.count })}
+                    </p>
+                  </div>
 
-                            return (
-                              <div
-                                key={score}
-                                className="flex items-center gap-3 text-sm"
-                              >
-                                <span className="w-12 text-right font-medium text-gray-500 dark:text-gray-400">
-                                  {score}
-                                </span>
-                                <div className="group relative h-6 flex-1 overflow-hidden rounded-md bg-gray-100 dark:bg-slate-700">
-                                  <div
-                                    className="relative flex h-full items-center rounded-md transition-all duration-500"
-                                    style={{
-                                      width: `${percentage}%`,
-                                      backgroundColor: getScoreColor(score),
-                                      opacity: percentage > 0 ? 1 : 0.3,
-                                    }}
-                                  />
-                                  {percentage > 0 && (
-                                    <div className="absolute inset-0 flex items-center px-2">
-                                      <span className="text-[10px] font-bold text-white drop-shadow-sm">
-                                        {percentage.toFixed(0)}%
-                                      </span>
-                                    </div>
-                                  )}
-                                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-                                    <span className="rounded border border-gray-200 bg-white/90 px-2 py-0.5 text-[10px] font-bold text-gray-700 shadow-sm dark:border-slate-600 dark:bg-slate-800/90 dark:text-gray-200">
-                                      {count}
-                                    </span>
-                                  </div>
-                                </div>
-                                <span className="w-8 text-right font-medium text-gray-600 dark:text-gray-300">
-                                  {count}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center gap-8 py-4 sm:flex-row">
-                          <div className="relative h-48 w-48">
-                            <svg
-                              viewBox="0 0 100 100"
-                              className="h-full w-full -rotate-90 transform"
-                            >
-                              {(() => {
-                                const radius = 40;
-                                const circumference = 2 * Math.PI * radius;
-                                let cumulativeLength = 0;
-
-                                return [5, 4, 3, 2, 1].map((score) => {
-                                  const count = question.scores[score] || 0;
-                                  if (!question.count || count === 0)
-                                    return null;
-
-                                  const segmentLength =
-                                    (count / question.count) * circumference;
-                                  const strokeDasharray = `${segmentLength} ${circumference - segmentLength}`;
-                                  const strokeDashoffset = -cumulativeLength;
-                                  cumulativeLength += segmentLength;
-
-                                  return (
-                                    <circle
-                                      key={score}
-                                      cx="50"
-                                      cy="50"
-                                      r={radius}
-                                      fill="transparent"
-                                      stroke={getScoreColor(score)}
-                                      strokeWidth="20"
-                                      strokeDasharray={strokeDasharray}
-                                      strokeDashoffset={strokeDashoffset}
-                                      className="transition-all duration-700 ease-out"
-                                    />
-                                  );
-                                });
-                              })()}
-                              <circle cx="50" cy="50" r="30" className="fill-white dark:fill-slate-800" />
-                            </svg>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center">
-                              <span className="text-3xl font-bold text-gray-800 dark:text-gray-200">
-                                {question.average.toFixed(1)}
-                              </span>
-                              <span className="text-[10px] text-gray-400 dark:text-gray-500">
-                                {t("dashboard.average")}
-                              </span>
+                  <ol>
+                    {activeSectionData.questions.map((question, idx) => (
+                      <li key={question.id} className="border-b border-slate-200 py-4 last:border-0 dark:border-slate-800">
+                        {chartType === "bar" ? (
+                          <div className="grid grid-cols-[minmax(0,1fr)_64px] gap-x-5 gap-y-2">
+                            <p className="text-sm leading-relaxed text-slate-900 dark:text-slate-100">{idx + 1}. {question.label}</p>
+                            <span className="row-span-2 self-center text-right font-display text-xl font-semibold text-slate-900 dark:text-white">
+                              {question.count ? question.average.toFixed(2) : "—"}
+                            </span>
+                            <div role="img" aria-label={`${t("dashboard.distribution", { n: idx + 1 })}: ${[5, 4, 3, 2, 1].map((score) => `${score} = ${question.scores[score] || 0}`).join(", ")}`} className="flex h-[22px] gap-0.5 bg-slate-100 dark:bg-slate-800">
+                              {question.count > 0 && [5, 4, 3, 2, 1].map((score) => {
+                                const count = question.scores[score] || 0;
+                                if (!count) return null;
+                                const share = count / question.count;
+                                return (
+                                  <span
+                                    key={score}
+                                    title={`${score}: ${count}`}
+                                    className="flex items-center justify-center font-display text-[11px] font-semibold"
+                                    style={{ width: `${share * 100}%`, backgroundColor: scoreColor(score), color: scoreTextColor(score) }}
+                                  >
+                                    {share > 0.09 ? count : ""}
+                                  </span>
+                                );
+                              })}
                             </div>
                           </div>
-
-                          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-col">
-                            {[5, 4, 3, 2, 1].map((score) => {
-                              const count = question.scores[score] || 0;
-                              const percentage =
-                                question.count > 0
-                                  ? (count / question.count) * 100
-                                  : 0;
-                              return (
-                                <div
-                                  key={score}
-                                  className="flex items-center gap-2 text-xs"
-                                >
-                                  <div
-                                    className="h-3 w-3 flex-shrink-0 rounded-full"
-                                    style={{
-                                      backgroundColor: getScoreColor(score),
-                                    }}
-                                  />
-                                  <span className="min-w-[50px] text-gray-600 dark:text-gray-400">
-                                    {score}:
-                                  </span>
-                                  <span className="font-bold text-gray-800 dark:text-gray-200">
-                                    {count}
-                                  </span>
-                                  <span className="text-gray-400 dark:text-gray-500">
-                                    ({percentage.toFixed(0)}%)
-                                  </span>
+                        ) : (
+                          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                            <p className="flex-1 text-sm leading-relaxed text-slate-900 dark:text-slate-100">{idx + 1}. {question.label}</p>
+                            <div className="flex items-center gap-5">
+                              <div className="relative h-32 w-32 shrink-0">
+                                <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" role="img" aria-label={t("dashboard.distribution", { n: idx + 1 })}>
+                                  {(() => {
+                                    const radius = 40;
+                                    const circumference = 2 * Math.PI * radius;
+                                    let cumulativeLength = 0;
+                                    return [5, 4, 3, 2, 1].map((score) => {
+                                      const count = question.scores[score] || 0;
+                                      if (!question.count || count === 0) return null;
+                                      const segmentLength = (count / question.count) * circumference;
+                                      const strokeDasharray = `${segmentLength} ${circumference - segmentLength}`;
+                                      const strokeDashoffset = -cumulativeLength;
+                                      cumulativeLength += segmentLength;
+                                      return (
+                                        <circle key={score} cx="50" cy="50" r={radius} fill="transparent" stroke={scoreColor(score)}
+                                          strokeWidth="18" strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} />
+                                      );
+                                    });
+                                  })()}
+                                </svg>
+                                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                  <span className="font-display text-2xl font-semibold text-slate-900 dark:text-white">{question.count ? question.average.toFixed(1) : "—"}</span>
+                                  <span className="text-[10px] text-slate-600 dark:text-slate-400">{t("dashboard.average")}</span>
                                 </div>
-                              );
-                            })}
+                              </div>
+                              <ul className="grid grid-cols-1 gap-1 text-xs">
+                                {[5, 4, 3, 2, 1].map((score) => {
+                                  const count = question.scores[score] || 0;
+                                  const percentage = question.count > 0 ? (count / question.count) * 100 : 0;
+                                  return (
+                                    <li key={score} className="flex items-center gap-2">
+                                      <span aria-hidden="true" className="h-3 w-3 shrink-0" style={{ backgroundColor: scoreColor(score) }} />
+                                      <span className="w-4 text-slate-600 dark:text-slate-400">{score}</span>
+                                      <span className="font-semibold text-slate-900 dark:text-white">{count}</span>
+                                      <span className="text-slate-600 dark:text-slate-400">({percentage.toFixed(0)}%)</span>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </div>
                           </div>
-                        </div>
-                      )}
-                    </div>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
 
-                    <div className="flex-shrink-0 rounded-xl border border-slate-300 bg-white p-6 dark:border-slate-600 dark:bg-slate-900 md:w-64">
-                      <div className="flex h-full flex-col items-center justify-center">
-                        <span className="mb-1 text-center text-sm font-medium text-gray-500 dark:text-gray-400">
-                          {t("dashboard.scoreAverage")}
-                        </span>
-                        <div className="my-2 text-5xl font-bold text-[#04418b] dark:text-blue-400">
-                          {question.average.toFixed(2)}
-                        </div>
-                        <span className="text-xs text-gray-400 dark:text-gray-500">
-                          {t("dashboard.outOfFive")}
-                        </span>
-                        <div className="mt-4 h-px w-full bg-slate-300 dark:bg-slate-600" />
-                        <div className="mt-4 flex flex-col items-center">
-                          <span className="text-2xl font-bold text-gray-700 dark:text-gray-300">
-                            {question.count}
-                          </span>
-                          <span className="text-xs text-gray-400 dark:text-gray-500">
-                            {t("dashboard.respondents")}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <ul aria-label={t("dashboard.scoreLegend")} className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-slate-600 dark:text-slate-400">
+                    {([5, 4, 3, 2, 1] as const).map((score) => (
+                      <li key={score} className="flex items-center gap-2">
+                        <span aria-hidden="true" className="h-3.5 w-3.5" style={{ backgroundColor: scoreColor(score) }} />
+                        {score} {ratingLabels[score]}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              ))}
+              ) : (
+                <div className="rounded-lg border border-slate-200 bg-white py-16 text-center dark:border-slate-800 dark:bg-slate-900">
+                  <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">{t("dashboard.noData")}</h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{t("dashboard.noDataDesc")}</p>
+                </div>
+              )}
             </div>
-          </div>
-        ) : (
-          <div className="rounded-xl border border-gray-200 bg-white py-16 text-center shadow dark:border-slate-700 dark:bg-slate-800">
-            <h3 className="mt-2 text-sm font-medium text-gray-900 dark:text-gray-100">
-              {t("dashboard.noData")}
-            </h3>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {t("dashboard.noDataDesc")}
-            </p>
-          </div>
-        )}
+          </section>
         </>}
       </div>
     </div>
   );
 }
 
-function getScoreColor(score: number): string {
-  switch (score) {
-    case 5:
-      return "#4285F4";
-    case 4:
-      return "#34A853";
-    case 3:
-      return "#FBBC05";
-    case 2:
-      return "#FA7B17";
-    case 1:
-      return "#EA4335";
-    default:
-      return "#9AA0A6";
-  }
+function DocumentState({ ready, label }: { ready: boolean; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-slate-900 dark:text-slate-200">
+      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${ready ? "bg-[#1F8A4C] dark:bg-[#4CC38A]" : "bg-[#D99A00] dark:bg-tally"}`} />
+      {label}
+    </span>
+  );
+}
+
+// Score colours come from CSS variables so light and dark mode each get a ramp
+// that stays readable (see --score-* in index.css).
+function scoreColor(score: number): string {
+  return `var(--score-${score})`;
+}
+
+function scoreTextColor(score: number): string {
+  return `var(--score-text-${score})`;
 }
 
 function BarChartIcon() {

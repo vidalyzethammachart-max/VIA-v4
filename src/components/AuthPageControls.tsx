@@ -11,7 +11,7 @@ export default function AuthPageControls() {
       <button
         type="button"
         onClick={toggleLanguage}
-        className="btn-secondary rounded-full px-3 py-2 text-xs font-semibold sm:text-sm"
+        className="btn-secondary min-h-10 px-3.5 py-2 text-xs font-semibold sm:text-sm"
         aria-label={t("common.language")}
       >
         {language === "th" ? "TH" : "EN"}
@@ -20,7 +20,7 @@ export default function AuthPageControls() {
       <button
         type="button"
         onClick={toggleTheme}
-        className="btn-secondary inline-flex h-10 w-10 items-center justify-center rounded-full p-0"
+        className="btn-secondary inline-flex h-10 min-h-10 w-10 items-center justify-center p-0"
         aria-label={isDark ? t("common.lightMode") : t("common.darkMode")}
         title={isDark ? t("common.lightMode") : t("common.darkMode")}
       >

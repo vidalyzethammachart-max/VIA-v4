@@ -2,10 +2,9 @@ import { useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useNavigate } from "react-router-dom";
 import { accountingService } from "../services/accountingService";
-import AuthPageControls from "../components/AuthPageControls";
+import AuthLayout from "../components/AuthLayout";
 import { useLanguage } from "../i18n/useLanguage";
 
-import Logo from "../assets/logo_no_bg.png";
 
 export default function Login() {
   const { t } = useLanguage();
@@ -71,21 +70,16 @@ export default function Login() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-y-auto bg-[#f7f9fb] px-3 pb-4 pt-20 dark:bg-slate-950 sm:px-4 sm:py-6">
-      <AuthPageControls />
-      <div className="relative z-10 flex w-full max-w-md items-center justify-center rounded-2xl border-2 border-[#eaeef2] bg-white px-3 py-6 dark:border-slate-800 dark:bg-slate-900 sm:border-4 sm:px-4 sm:py-10">
-        <div className="relative z-10 w-full rounded-2xl px-4 py-5 sm:p-8">
-          <div className="flex justify-center p-1 sm:p-2">
-            <img src={Logo} alt="Logo" className="h-auto w-full max-w-[260px] sm:max-w-[340px]" />
-          </div>
-          <div>
-            <h2 className="mb-5 text-center text-xl font-bold text-black dark:text-white sm:mb-6 sm:text-2xl">
-              {t("auth.loginTitle")}
+    <AuthLayout>
+          <div className="mb-9">
+            <h2 className="text-3xl font-semibold text-slate-900 dark:text-white">
+              {t("auth.login")}
             </h2>
+            <p className="mt-2 text-[15px] text-slate-600 dark:text-slate-400">{t("auth.loginSubtitle")}</p>
           </div>
           <form noValidate onSubmit={handleLogin} className="space-y-4 sm:space-y-5">
             <div>
-              <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+              <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
                 {t("auth.email")}
               </label>
               <input
@@ -99,7 +93,7 @@ export default function Login() {
                   }
                 }}
                 disabled={loading}
-                className={`w-full rounded-lg border bg-white px-4 py-2 text-black focus:outline-none focus:ring-1 disabled:opacity-70 dark:bg-slate-950 dark:text-white ${
+                className={`w-full rounded-lg border bg-white px-4 py-3 text-black focus:outline-none focus:ring-1 disabled:opacity-70 dark:bg-slate-950 dark:text-white ${
                   fieldErrors.email
                     ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                     : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -113,7 +107,7 @@ export default function Login() {
               )}
             </div>
             <div>
-              <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+              <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
                 {t("auth.password")}
               </label>
               <div className="relative">
@@ -128,7 +122,7 @@ export default function Login() {
                     }
                   }}
                   disabled={loading}
-                  className={`w-full rounded-lg border bg-white py-2 pl-4 pr-10 text-black focus:outline-none focus:ring-1 disabled:opacity-70 dark:bg-slate-950 dark:text-white ${
+                  className={`w-full rounded-lg border bg-white py-3 pl-4 pr-10 text-black focus:outline-none focus:ring-1 disabled:opacity-70 dark:bg-slate-950 dark:text-white ${
                     fieldErrors.password
                       ? "border-red-400 bg-red-50 focus:ring-red-200 dark:border-red-500/60 dark:bg-red-950/20"
                       : errorMessage
@@ -178,13 +172,13 @@ export default function Login() {
                 </div>
               )}
             </div>
-            <button type="submit" disabled={loading} className="btn-primary w-full rounded-lg py-2">
+            <button type="submit" disabled={loading} className="btn-primary w-full rounded-lg py-3">
               {loading ? t("auth.loggingIn") : t("auth.login")}
             </button>
             <button
               type="button"
               disabled={loading}
-              className="btn-secondary w-full rounded-lg py-2"
+              className="btn-secondary w-full rounded-lg py-3"
               onClick={() => navigate("/register")}
             >
               {t("auth.register")}
@@ -200,8 +194,6 @@ export default function Login() {
               </button>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }

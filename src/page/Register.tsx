@@ -2,10 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { accountingService } from "../services/accountingService";
-import AuthPageControls from "../components/AuthPageControls";
+import AuthLayout from "../components/AuthLayout";
 import { useLanguage } from "../i18n/useLanguage";
 
-import Logo from "../assets/logo_no_bg.png";
 
 function getRegisterErrorMessage(message: string) {
   const normalizedMessage = message.toLowerCase();
@@ -21,20 +20,12 @@ function RegisterWrapper({ children }: { children: ReactNode }) {
   const { t } = useLanguage();
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-y-auto bg-[#f7f9fb] px-3 pb-4 pt-20 dark:bg-slate-950 sm:px-4 sm:py-6">
-      <AuthPageControls />
-      <div className="relative z-10 flex w-full max-w-md items-center justify-center rounded-2xl border-2 border-[#eaeef2] bg-white px-3 py-6 dark:border-slate-800 dark:bg-slate-900 sm:border-4 sm:px-4 sm:py-10">
-        <div className="relative z-10 w-full rounded-2xl px-4 py-5 sm:p-8">
-          <div className="flex justify-center p-1 sm:p-2">
-            <img src={Logo} alt="Logo" className="h-auto w-full max-w-[260px] sm:max-w-[340px]" />
-          </div>
-          <h2 className="mb-5 text-center text-xl font-bold text-black dark:text-white sm:mb-6 sm:text-2xl">
-            {t("auth.loginTitle")}
-          </h2>
-          {children}
-        </div>
-      </div>
-    </div>
+    <AuthLayout>
+      <h2 className="mb-8 text-3xl font-semibold text-slate-900 dark:text-white">
+        {t("auth.register")}
+      </h2>
+      {children}
+    </AuthLayout>
   );
 }
 
@@ -163,11 +154,11 @@ export default function Register() {
     return (
       <RegisterWrapper>
         <div className="flex flex-col items-center gap-5 text-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#1a5fb4]/30 bg-[#1a5fb4]/10">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-[#04418b]/30 bg-[#04418b]/10">
             <svg
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#1a5fb4"
+              stroke="#04418b"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -194,7 +185,7 @@ export default function Register() {
             </div>
           )}
 
-          <Link to="/" className="btn-primary mt-2 inline-block w-full rounded-lg py-2.5 text-center">
+          <Link to="/" className="btn-primary mt-2 inline-block w-full rounded-lg py-3.5 text-center">
             {t("auth.goToLogin")}
           </Link>
         </div>
@@ -206,7 +197,7 @@ export default function Register() {
     <RegisterWrapper>
       <form noValidate onSubmit={handleRegister} className="space-y-5">
         <div>
-          <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+          <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
             {t("auth.userId")}
           </label>
           <input
@@ -218,7 +209,7 @@ export default function Register() {
                 setFieldErrors((current) => ({ ...current, userId: undefined }));
               }
             }}
-            className={`w-full rounded-lg border bg-white px-4 py-2 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
+            className={`w-full rounded-lg border bg-white px-4 py-3 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
               fieldErrors.userId
                 ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                 : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -231,7 +222,7 @@ export default function Register() {
           )}
         </div>
         <div>
-          <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+          <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
             {t("profile.employeeNumber")}
           </label>
           <input
@@ -243,7 +234,7 @@ export default function Register() {
                 setFieldErrors((current) => ({ ...current, employeeNumber: undefined }));
               }
             }}
-            className={`w-full rounded-lg border bg-white px-4 py-2 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
+            className={`w-full rounded-lg border bg-white px-4 py-3 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
               fieldErrors.employeeNumber
                 ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                 : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -256,7 +247,7 @@ export default function Register() {
           )}
         </div>
         <div>
-          <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+          <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
             {t("auth.email")}
           </label>
           <input
@@ -268,7 +259,7 @@ export default function Register() {
                 setFieldErrors((current) => ({ ...current, email: undefined }));
               }
             }}
-            className={`w-full rounded-lg border bg-white px-4 py-2 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
+            className={`w-full rounded-lg border bg-white px-4 py-3 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
               fieldErrors.email
                 ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                 : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -281,7 +272,7 @@ export default function Register() {
           )}
         </div>
         <div>
-          <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+          <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
             {t("auth.password")}
           </label>
           <div className="relative">
@@ -299,7 +290,7 @@ export default function Register() {
                 }
                 if (errorMsg) setErrorMsg(null);
               }}
-              className={`w-full rounded-lg border bg-white py-2 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
+              className={`w-full rounded-lg border bg-white py-3 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
                 fieldErrors.password
                   ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                   : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -327,14 +318,14 @@ export default function Register() {
           )}
         </div>
         <div>
-          <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+          <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
             {t("auth.confirmPassword")}
           </label>
           <div className="relative">
             <input
               type={showConfirmPassword ? "text" : "password"}
               value={confirmPassword}
-              className={`w-full rounded-lg border bg-white py-2 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
+              className={`w-full rounded-lg border bg-white py-3 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
                 fieldErrors.confirmPassword
                   ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                   : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -375,7 +366,7 @@ export default function Register() {
             <p className="text-xs leading-relaxed text-red-600 dark:text-red-300">{errorMsg}</p>
           </div>
         )}
-        <button type="submit" disabled={loading} className="btn-primary w-full rounded-lg py-2 disabled:opacity-50">
+        <button type="submit" disabled={loading} className="btn-primary w-full rounded-lg py-3 disabled:opacity-50">
           {loading ? t("auth.sending") : t("auth.register")}
         </button>
       </form>

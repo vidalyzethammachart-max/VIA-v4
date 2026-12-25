@@ -11,26 +11,33 @@ const serviceSource = readFileSync(
   "utf8",
 );
 
+const translationsSource = readFileSync(
+  new URL("../src/i18n/translations.ts", import.meta.url),
+  "utf8",
+);
+// The Thai text of a key: the first entry in the file is the Thai one.
+const thai = (key) => translationsSource.match(new RegExp(`"${key.replace(/\./g, "\\.")}":\\s*"([^"]*)"`))?.[1];
+
 test("uses Thai evaluation labels and button actions", () => {
-  for (const label of [
-    "รายการแบบประเมิน",
-    "แบบประเมิน",
-    "คะแนนเฉลี่ย",
-    "ข้อเสนอแนะโดยรวม",
-    "ดูสรุปผล",
-    "ลบ",
+  for (const [key, label] of [
+    ["videoCase.listTitle", "รายการแบบประเมิน"],
+    ["videoCase.evaluations", "แบบประเมิน"],
+    ["videoCase.colAverage", "คะแนนเฉลี่ย"],
+    ["videoCase.colSuggestion", "ข้อเสนอแนะโดยรวม"],
+    ["videoCase.viewResult", "ดูสรุปผล"],
+    ["videoCase.delete", "ลบ"],
+    ["videoCase.colStatus", "สถานะ"],
   ]) {
-    assert.match(pageSource, new RegExp(label));
+    assert.match(pageSource, new RegExp(`t\\("${key.replace(/\./g, "\\.")}"\\)`));
+    assert.equal(thai(key), label);
   }
   assert.match(pageSource, /to=\{`\/preview\/\$\{run\.id\}`\}/);
-  assert.match(pageSource, />ดูสรุปผล<\/th>/);
-  assert.match(pageSource, />ลบ<\/th>/);
+  assert.match(pageSource, />\{t\("videoCase\.viewResult"\)\}<\/th>/);
   assert.match(
     pageSource,
-    /ดูสรุปผล<\/th>\s*\{canCombine && <th[^>]*>ลบ<\/th>\}/,
+    /\{t\("videoCase\.viewResult"\)\}<\/th>\s*\{canCombine && <th[^>]*>\{t\("videoCase\.delete"\)\}<\/th>\}/,
   );
   assert.doesNotMatch(pageSource, /disabled=\{!combinable\}/);
-  assert.match(pageSource, />สถานะ<\/th>/);
   assert.doesNotMatch(pageSource, />ผลวิเคราะห์ AI<\/th>/);
   assert.doesNotMatch(pageSource, /min-w-40 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">จัดการ<\/th>/);
   assert.doesNotMatch(pageSource, /เลือกเพื่อรวม/);

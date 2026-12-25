@@ -16,7 +16,8 @@ for (const [name, path] of [
   test(`${name} sends combining to the video group create page`, () => {
     const source = read(path);
     assert.match(source, /\/video-groups\/new\?caseId=\$\{selectedCase\.id\}/);
-    assert.match(source, /รวมเป็นแบบประเมินกลุ่ม/);
+    assert.match(source, /t\("videoCase\.combine"\)/);
+    assert.match(read("../src/i18n/translations.ts"), /"videoCase\.combine": "รวมเป็นแบบประเมินกลุ่ม"/);
     assert.doesNotMatch(source, /combineVideoCaseAnalyses|handleCombine|CaseEvaluationPicker/);
   });
 }

@@ -15,10 +15,13 @@ import {
   type VideoCaseMemberRole,
   type VideoCaseRow,
 } from "../services/videoCaseService";
-import { getEvaluationAverage, getStatusLabel } from "../services/videoCaseEvaluationDisplay";
+import { getEvaluationAverage } from "../services/videoCaseEvaluationDisplay";
+import { useLanguage } from "../i18n/useLanguage";
 
 export default function VideoCaseDetailPage() {
   const { videoCaseId } = useParams<{ videoCaseId: string }>();
+  const { language, t } = useLanguage();
+  const dateLocale = language === "th" ? "th-TH" : "en-GB";
   const [loading, setLoading] = useState(true);
   const [appRole, setAppRole] = useState<AppRole>("user");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -82,22 +85,22 @@ export default function VideoCaseDetailPage() {
         setErrorMessage(null);
         await loadCases();
       } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : "Failed to load video.");
+        setErrorMessage(error instanceof Error ? error.message : t("videoCase.loadFailed"));
       } finally {
         setLoading(false);
       }
     };
 
     void load();
-  }, [loadCases, videoCaseId]);
+  }, [loadCases, videoCaseId, t]);
 
   useEffect(() => {
     if (!videoCaseId) return;
 
     void loadCaseData(videoCaseId).catch((error) => {
-      setErrorMessage(error instanceof Error ? error.message : "Failed to load video details.");
+      setErrorMessage(error instanceof Error ? error.message : t("videoCase.loadDetailsFailed"));
     });
-  }, [loadCaseData, videoCaseId]);
+  }, [loadCaseData, videoCaseId, t]);
 
   async function handleDeleteEvaluation() {
     if (!selectedCase || !evaluationToDelete) return;
@@ -106,10 +109,10 @@ export default function VideoCaseDetailPage() {
       setDeleting(true);
       setErrorMessage(null);
       await deleteVideoCaseEvaluation(evaluationToDelete.id);
-      setSuccessMessage(`Evaluation #${evaluationToDelete.id} was deleted.`);
+      setSuccessMessage(t("videoCase.deletedMessage", { id: String(evaluationToDelete.id) }));
       await loadCaseData(selectedCase.id);
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Failed to delete evaluation.");
+      setErrorMessage(error instanceof Error ? error.message : t("videoCase.deleteFailed"));
     } finally {
       setDeleting(false);
       setEvaluationToDelete(null);
@@ -130,42 +133,42 @@ export default function VideoCaseDetailPage() {
             setCases((previous) => previous.map((item) => item.id === updated.id ? updated : item));
             setEditingCase(null);
             setErrorMessage(null);
-            setSuccessMessage("บันทึกข้อมูลวิดีโอเรียบร้อยแล้ว");
+            setSuccessMessage(t("videoCase.saved"));
           }}
         />
       )}
       <ConfirmModal
         isOpen={Boolean(evaluationToDelete)}
-        title="ลบแบบประเมิน"
-        message={`ลบแบบประเมิน #${evaluationToDelete?.id ?? ""} ใช่ไหม?`}
+        title={t("videoCase.deleteTitle")}
+        message={`${t("videoCase.deleteMessage", { id: String(evaluationToDelete?.id ?? "") })}`}
         variant="danger"
         onCancel={() => {
           if (!deleting) setEvaluationToDelete(null);
         }}
         onConfirm={() => void handleDeleteEvaluation()}
-        confirmLabel={deleting ? "กำลังลบ..." : "ลบ"}
-        cancelLabel="ยกเลิก"
+        confirmLabel={deleting ? t("videoCase.deleting") : t("videoCase.delete")}
+        cancelLabel={t("common.cancel")}
         confirmDisabled={deleting}
       />
 
       <main className="mx-auto max-w-7xl px-4 py-6 md:py-8">
         <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#04418b]">รายละเอียดวิดีโอ</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#04418b]">{t("videoCase.detailLabel")}</p>
             <h1 className="mt-2 text-2xl font-bold text-slate-900">
-              {selectedCase?.case_title || selectedCase?.case_key || "Video"}
+              {selectedCase?.case_title || selectedCase?.case_key || t("videoCase.fallbackTitle")}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              {selectedCase ? `รหัสวิดีโอ: ${selectedCase.case_key}` : "เลือกวิดีโอจากรายการ"}
+              {selectedCase ? t("videoCase.caseKey", { key: selectedCase.case_key }) : t("videoCase.pickVideo")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link to="/video-groups" className="btn-secondary">
-              กลับไปรายการแบบประเมินกลุ่ม
+              {t("videoCase.backToGroups")}
             </Link>
             {selectedCase && (
               <Link to={`/form-submit?caseId=${selectedCase.id}`} className="btn-primary">
-                กรอกแบบประเมิน
+                {t("videoCase.evaluate")}
               </Link>
             )}
           </div>
@@ -185,39 +188,39 @@ export default function VideoCaseDetailPage() {
 
         {loading ? (
           <section className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
-            Loading video details...
+            {t("videoCase.loading")}
           </section>
         ) : !selectedCase ? (
           <section className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center text-sm text-red-700 shadow-sm">
-            ไม่พบวิดีโอนี้
+            {t("videoCase.notFound")}
           </section>
         ) : (
           <div className="space-y-6">
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-col gap-5 p-5 md:flex-row md:items-start md:justify-between md:p-6">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#04418b]">ข้อมูลวิดีโอ</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#04418b]">{t("videoCase.infoLabel")}</p>
                   {selectedCase.description && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600">{selectedCase.description}</p>}
                   <p className="mt-1 text-sm text-slate-500">
-                    {selectedCase.source_file_name || "ไม่มีไฟล์วิดีโอ"} · แก้ไขล่าสุด {new Date(selectedCase.updated_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}
+                    {selectedCase.source_file_name || t("videoCase.noFile")} · {t("videoCase.updatedAt", { date: new Date(selectedCase.updated_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" }) })}
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-start gap-3">
                 {(isAdminRole || selectedCase.created_by === currentUserId) && (
-                  <button type="button" className="btn-secondary" onClick={() => setEditingCase(selectedCase)}>แก้ไขวิดีโอ</button>
+                  <button type="button" className="btn-secondary" onClick={() => setEditingCase(selectedCase)}>{t("videoCase.edit")}</button>
                 )}
                 <p className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                  บทบาทของคุณ: {effectiveCaseRole === "leader" ? "หัวหน้าวิดีโอ" : "สมาชิก"}{isAdminRole ? " (ผู้ดูแลระบบ)" : ""}
+                  {t("videoCase.yourRole", { role: effectiveCaseRole === "leader" ? t("videoCase.roleLeader") : t("videoCase.roleMember") })}{isAdminRole ? ` ${t("videoCase.roleAdminSuffix")}` : ""}
                 </p>
                 </div>
               </div>
               <div className="grid grid-cols-2 border-t border-slate-200">
                 <div className="border-r border-slate-200 p-3 sm:p-4">
-                  <p className="text-xs font-medium text-slate-500">แบบประเมิน</p>
+                  <p className="text-xs font-medium text-slate-500">{t("videoCase.evaluations")}</p>
                   <p className="mt-1 text-2xl font-bold text-slate-900">{analyses.length}</p>
                 </div>
                 <div className="p-3 sm:p-4">
-                  <p className="text-xs font-medium text-slate-500">ผู้ประเมิน</p>
+                  <p className="text-xs font-medium text-slate-500">{t("videoCase.reviewers")}</p>
                   <p className="mt-1 text-2xl font-bold text-slate-900">
                     {new Set(analyses.map((analysis) => analysis.user_id).filter(Boolean)).size}
                   </p>
@@ -228,9 +231,9 @@ export default function VideoCaseDetailPage() {
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div>
-                  <h3 className="text-lg font-semibold text-slate-900">รายการแบบประเมิน</h3>
+                  <h3 className="text-lg font-semibold text-slate-900">{t("videoCase.listTitle")}</h3>
                   <p className="mt-1 text-sm text-slate-500">
-                    ตรวจสอบแต่ละแบบประเมินก่อนนำมารวมผลเป็นรายงานสรุปใหม่
+                    {t("videoCase.listDesc")}
                   </p>
                 </div>
                 {canCombine && selectedCase && (
@@ -238,13 +241,13 @@ export default function VideoCaseDetailPage() {
                     to={`/video-groups/new?caseId=${selectedCase.id}`}
                     className="btn-primary text-center text-xs"
                   >
-                    รวมเป็นแบบประเมินกลุ่ม
+                    {t("videoCase.combine")}
                   </Link>
                 )}
               </div>
 
               {analyses.length === 0 ? (
-                <p className="mt-4 text-sm text-slate-500">ยังไม่มีผลวิเคราะห์</p>
+                <p className="mt-4 text-sm text-slate-500">{t("videoCase.empty")}</p>
               ) : (
                 <>
                 <ul className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 md:hidden">
@@ -260,10 +263,10 @@ export default function VideoCaseDetailPage() {
                       <li key={run.id} className="space-y-2 p-4 text-sm">
                         <div className="flex items-start gap-3">
                           <div className="min-w-0 flex-1">
-                            <p className="break-words font-semibold text-slate-900">{run.subject_name || "ไม่มีชื่อหัวข้อ"}</p>
+                            <p className="break-words font-semibold text-slate-900">{run.subject_name || t("videoCase.untitled")}</p>
                             <p className="mt-1 text-xs text-slate-500">
                               #{run.id} · {run.employee_number || "-"} ·{" "}
-                              {new Date(run.created_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}
+                              {new Date(run.created_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })}
                             </p>
                           </div>
                           <span className="shrink-0 text-base font-bold text-[#04418b]">
@@ -271,15 +274,15 @@ export default function VideoCaseDetailPage() {
                           </span>
                         </div>
                         <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${statusClass}`}>
-                          {getStatusLabel(run.document_status)}
+                          {t(`videoCase.status.${run.document_status}`)}
                         </span>
                         {run.overall_suggestion?.trim() && (
                           <p className="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-slate-600">{run.overall_suggestion.trim()}</p>
                         )}
                         <div className="flex gap-2">
-                          <Link to={`/preview/${run.id}`} className="btn-secondary text-xs">ดูสรุปผล</Link>
+                          <Link to={`/preview/${run.id}`} className="btn-secondary text-xs">{t("videoCase.viewResult")}</Link>
                           {canCombine && (
-                            <button type="button" onClick={() => setEvaluationToDelete(run)} className="btn-danger text-xs">ลบ</button>
+                            <button type="button" onClick={() => setEvaluationToDelete(run)} className="btn-danger text-xs">{t("videoCase.delete")}</button>
                           )}
                         </div>
                       </li>
@@ -290,13 +293,13 @@ export default function VideoCaseDetailPage() {
                   <table className="min-w-[1060px] w-full border-collapse text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600">
                       <tr>
-                        <th className="sticky left-0 z-10 min-w-48 border-b border-slate-200 bg-slate-50 px-4 py-3 font-semibold">แบบประเมิน</th>
-                        <th className="min-w-28 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">สถานะ</th>
-                        <th className="min-w-28 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">รหัสพนักงาน</th>
-                        <th className="min-w-20 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">คะแนนเฉลี่ย</th>
-                        <th className="min-w-80 border-b border-l border-slate-200 px-4 py-3 font-semibold">ข้อเสนอแนะโดยรวม</th>
-                        <th className="min-w-28 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">ดูสรุปผล</th>
-                        {canCombine && <th className="min-w-20 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">ลบ</th>}
+                        <th className="sticky left-0 z-10 min-w-48 border-b border-slate-200 bg-slate-50 px-4 py-3 font-semibold">{t("videoCase.evaluations")}</th>
+                        <th className="min-w-28 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">{t("videoCase.colStatus")}</th>
+                        <th className="min-w-28 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">{t("videoCase.colEmployee")}</th>
+                        <th className="min-w-20 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">{t("videoCase.colAverage")}</th>
+                        <th className="min-w-80 border-b border-l border-slate-200 px-4 py-3 font-semibold">{t("videoCase.colSuggestion")}</th>
+                        <th className="min-w-28 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">{t("videoCase.viewResult")}</th>
+                        {canCombine && <th className="min-w-20 border-b border-l border-slate-200 px-3 py-3 text-center font-semibold">{t("videoCase.delete")}</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 bg-white">
@@ -312,13 +315,13 @@ export default function VideoCaseDetailPage() {
                         return (
                           <tr key={run.id} className="align-top hover:bg-slate-50/70">
                             <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-4 py-3">
-                              <p className="font-semibold text-slate-900">{run.subject_name || "ไม่มีชื่อหัวข้อ"}</p>
-                              <p className="mt-1 text-slate-500">แบบประเมิน #{run.id}</p>
-                              <p className="mt-1 text-slate-500">{new Date(run.created_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}</p>
+                              <p className="font-semibold text-slate-900">{run.subject_name || t("videoCase.untitled")}</p>
+                              <p className="mt-1 text-slate-500">{t("videoCase.evaluationNo", { id: String(run.id) })}</p>
+                              <p className="mt-1 text-slate-500">{new Date(run.created_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })}</p>
                             </td>
                             <td className="border-l border-slate-200 px-3 py-3 text-center">
                               <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 font-semibold ${statusClass}`}>
-                                {getStatusLabel(run.document_status)}
+                                {t(`videoCase.status.${run.document_status}`)}
                               </span>
                             </td>
                             <td className="border-l border-slate-200 px-3 py-3 text-center text-slate-700">
@@ -337,7 +340,7 @@ export default function VideoCaseDetailPage() {
                                 to={`/preview/${run.id}`}
                                 className="btn-secondary text-xs"
                               >
-                                ดูสรุปผล
+                                {t("videoCase.viewResult")}
                               </Link>
                             </td>
                             {canCombine && (
@@ -347,7 +350,7 @@ export default function VideoCaseDetailPage() {
                                   onClick={() => setEvaluationToDelete(run)}
                                   className="btn-danger text-xs"
                                 >
-                                  ลบ
+                                  {t("videoCase.delete")}
                                 </button>
                               </td>
                             )}

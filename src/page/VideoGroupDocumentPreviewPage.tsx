@@ -175,7 +175,7 @@ export default function VideoGroupDocumentPreviewPage() {
   const displayError = queryError || stateError || (artifactUrls ? null : artifactError);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
       <ErrorNoticeModal isOpen={loadErrorPopup !== null} detail={loadErrorPopup} onClose={() => setLoadErrorPopup(null)} />
       <ErrorNoticeModal isOpen={deleteError !== null} detail={deleteError} onClose={() => setDeleteError(null)} />

@@ -197,7 +197,7 @@ export default function MyFormsDashboard() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
       <ConfirmModal
         isOpen={Boolean(deleteTarget)}

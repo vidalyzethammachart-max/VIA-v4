@@ -245,7 +245,7 @@ export default function PreviewPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
       <ConfirmModal
         isOpen={deleteConfirmOpen}

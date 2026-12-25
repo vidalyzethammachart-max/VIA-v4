@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useNavigate } from "react-router-dom";
-import Logo from "../assets/logo_no_bg.png";
 import { accountingService } from "../services/accountingService";
 import AuthAlert from "../components/AuthAlert";
 import AuthModal from "../components/AuthModal";
-import AuthPageControls from "../components/AuthPageControls";
+import AuthLayout from "../components/AuthLayout";
 import { useLanguage } from "../i18n/useLanguage";
 import {
   getPasswordUpdateErrorMessage,
@@ -344,20 +343,13 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#f7f9fb] dark:bg-slate-950">
-      <AuthPageControls />
+    <AuthLayout>
       {modalError && <AuthModal message={modalError} onClose={() => setModalError("")} />}
-
-      <div className="relative z-10 flex w-full max-w-md items-center justify-center rounded-2xl border-4 border-[#eaeef2] bg-white px-4 py-12 dark:border-slate-800 dark:bg-slate-900">
-        <div className="relative z-10 w-full max-w-md rounded-2xl p-8 backdrop-blur-lg">
-          <div className="mb-4 flex justify-center p-2">
-            <img src={Logo} alt="Logo" className="h-auto w-100" />
-          </div>
-          <div>
-            <h2 className="mb-2 text-center text-2xl font-bold text-black dark:text-white">
+          <div className="mb-8">
+            <h2 className="text-3xl font-semibold text-slate-900 dark:text-white">
               {t("auth.resetPasswordTitle")}
             </h2>
-            <p className="mb-6 text-center text-sm text-gray-500 dark:text-slate-400">
+            <p className="mt-2 text-[15px] text-slate-600 dark:text-slate-400">
               {t("auth.resetPasswordSubtitle")}
             </p>
           </div>
@@ -371,7 +363,7 @@ export default function ResetPassword() {
 
           <form noValidate onSubmit={handleUpdate} className="space-y-5">
             <div>
-              <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+              <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
                 {t("auth.newPassword")}
               </label>
               <div className="relative">
@@ -391,7 +383,7 @@ export default function ResetPassword() {
                     }
                   }}
                   disabled={loading || !hasRecoverySession}
-                  className={`w-full rounded-lg border bg-white py-2 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
+                  className={`w-full rounded-lg border bg-white py-3 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
                     fieldErrors.password
                       ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                       : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -422,7 +414,7 @@ export default function ResetPassword() {
             </div>
 
             <div>
-              <label className="mb-1 block font-medium text-gray-600 dark:text-slate-300">
+              <label className="mb-2 block text-sm font-medium text-slate-900 dark:text-slate-200">
                 {t("auth.confirmPassword")}
               </label>
               <div className="relative">
@@ -441,7 +433,7 @@ export default function ResetPassword() {
                     }
                   }}
                   disabled={loading || !hasRecoverySession}
-                  className={`w-full rounded-lg border bg-white py-2 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
+                  className={`w-full rounded-lg border bg-white py-3 pl-4 pr-10 text-black focus:outline-none focus:ring-1 dark:bg-slate-950 dark:text-white ${
                     fieldErrors.confirmPassword
                       ? "border-red-400 focus:ring-red-200 dark:border-red-500/60"
                       : "border-gray-500 focus:ring-[#04418b] dark:border-slate-700"
@@ -476,7 +468,7 @@ export default function ResetPassword() {
             <button
               type="submit"
               disabled={loading || !!message || !hasRecoverySession}
-              className="btn-primary w-full rounded-lg py-2 disabled:opacity-50"
+              className="btn-primary w-full rounded-lg py-3 disabled:opacity-50"
             >
               {loading ? t("auth.updating") : t("auth.updatePassword")}
             </button>
@@ -484,15 +476,13 @@ export default function ResetPassword() {
             {recoveryState === "expired" && (
               <button
                 type="button"
-                className="btn-secondary w-full rounded-lg py-2"
+                className="btn-secondary w-full rounded-lg py-3"
                 onClick={() => navigate("/forgot-password")}
               >
                 {t("auth.requestNewResetLink")}
               </button>
             )}
           </form>
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }

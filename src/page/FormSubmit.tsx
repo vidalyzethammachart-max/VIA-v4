@@ -818,7 +818,7 @@ function FormSubmit() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <MainNavbar />
       <main className="mx-auto max-w-5xl px-4 py-6 md:py-8">
         {userRole === "user" && (

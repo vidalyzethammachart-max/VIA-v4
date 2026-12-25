@@ -133,7 +133,7 @@ export default function RoleRequestsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="page-canvas min-h-screen">
       <ConfirmModal
         isOpen={Boolean(cancelRequestId)}
         title={t("role.cancelTitle")}

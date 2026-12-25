@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as payloadCore from "../src/services/videoCaseSummaryPayloadCore.js";
 import * as sourceIds from "../src/services/videoCaseSourceIds.js";
 import * as selectionCore from "../src/services/videoCaseCombineSelectionCore.js";
+import * as evaluationDeleteCore from "../src/services/evaluationDeleteCore.js";
 
 // Execute the real service; replace only its external Supabase boundary.
 const compiled = ts.transpileModule(
@@ -54,6 +55,7 @@ function setup({ dispatchError = null, callbackReady = false, dispatchData = {ok
       if (name === "./videoCaseSourceIds.js") return sourceIds;
       if (name === "./aggregateStatistics.js") return {};
       if (name === "./videoCaseCombineSelectionCore.js") return selectionCore;
+      if (name === "./evaluationDeleteCore.js") return evaluationDeleteCore;
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
